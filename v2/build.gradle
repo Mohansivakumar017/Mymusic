@@ -1,0 +1,15 @@
+buildscript {
+    repositories {
+        google { content { includeGroupByRegex "androidx.*"; includeGroupByRegex "com\\.android.*"; includeGroupByRegex "com\\.google\\.testing.*" } }
+        mavenCentral()
+    }
+    dependencies { classpath 'com.android.tools.build:gradle:8.7.3' }
+}
+ext { compileSdkVersion = 35; targetSdkVersion = 35; minSdkVersion = 26 }
+allprojects {
+    configurations.configureEach {
+        resolutionStrategy.dependencySubstitution {
+            substitute module('com.facebook.react:react-native') using module('com.facebook.react:react-android:0.76.9')
+        }
+    }
+}

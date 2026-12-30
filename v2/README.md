@@ -1,0 +1,27 @@
+# MyMusic 2.0
+
+An offline Android player for music indexed by Android on this device. The React Native and TypeScript UI talks to a Java foreground service. This is a separate Android application from the original player in the repository root. The two versions can coexist. Their private libraries and settings are separate.
+
+## Listening
+
+Grant audio access on first use. Tap a song to begin there, or choose Shuffle all to start a library round. While playing, Shuffle all only rearranges the remaining songs. Selecting a playlist, album, artist, folder or search result starts playback from that collection. Browsing, switching appearance and sorting leave playback alone. The service keeps the library round while a collection is playing.
+
+Full separation starts on. For a fixed library, automatic playback follows a randomly generated order, then cycles through that same order. This gives every song exactly N−1 other songs before it repeats. Turn Full separation off for a newly shuffled order on each pass. That mode plays every ID once per pass and holds the last quarter of the previous round out of the opening quarter. A song can return sooner than N tracks across the boundary.
+
+Using Previous, manually choosing a song, resetting, editing or remixing the queue, Repeat One and changes to the library override automatic ordering. A skip counts as a played selection. Counts reflect starts, not finished tracks. Files with different MediaStore IDs count separately. The service checkpoints position every few seconds and restores paused after a cold start.
+
+Tap the bottom player to expand it. Swipe the artwork left or right to change tracks. Open the song menu to add to a playlist, play next or attach offline text or timed LRC lyrics. Tap a timed lyric to seek. Settings includes folder exclusions, timer, transitions, an equalizer and a backup for playlists, likes, appearance and imported lyrics. Backups reference local media IDs and do not include audio files. Playback history stays local. Media IDs may change if Android rebuilds its library.
+
+Glass styling combines translucent layered gradients, highlights and blurred artwork where available. It is independent of light and dark mode. Audio effects, seamless transitions, artwork availability and notification presentation depend on the device and media. Preloading covers adjacent songs within a round.
+
+## Build and verify
+
+From this directory, run the following on Linux with Node 22 or 24, JDK 17 or 21, Android SDK 35 and build tools 34.0.0 installed. Set ANDROID_HOME and JAVA_HOME first.
+
+```sh
+bash verify.sh
+```
+
+The script installs the locked packages, type-checks the screens, runs the mock bridge smoke test, bundles the UI, runs the Java queue tests and builds app/build/outputs/apk/release/app-release.apk with the parent Gradle wrapper. Run the script after any JS changes. The JS bundle is generated and intentionally excluded from version control. This is an installable personal test build signed with the builder's local Android test key. For updates, retain the original signing key. A new build machine may generate a different certificate. Never commit signing keys.
+
+The smoke test checks navigation and commands with mocked native components. It cannot verify playback on hardware. For device testing use at least five distinct files, skip from the lock screen, switch collections, try all four appearance combinations, restart the app, and check the next tracks in Queue. With headphones, check unplugging, audio focus, crossfade and long screen-off playback.

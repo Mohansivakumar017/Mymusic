@@ -1,0 +1,6 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#EE1D1B27" android:gravity="center_vertical" android:padding="9dp">
+ <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:text="MyMusic" android:maxLines="2"/>
+ <ImageButton android:id="@+id/prev" android:layout_width="48dp" android:layout_height="48dp" android:background="@null" android:src="@android:drawable/ic_media_previous" android:contentDescription="Previous"/>
+ <ImageButton android:id="@+id/play" android:layout_width="48dp" android:layout_height="48dp" android:background="@null" android:src="@android:drawable/ic_media_play" android:contentDescription="Play or pause"/>
+ <ImageButton android:id="@+id/next" android:layout_width="48dp" android:layout_height="48dp" android:background="@null" android:src="@android:drawable/ic_media_next" android:contentDescription="Next"/>
+</LinearLayout>

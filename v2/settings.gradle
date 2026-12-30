@@ -1,0 +1,12 @@
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        google { content { includeGroupByRegex "androidx.*"; includeGroupByRegex "com\\.android.*"; includeGroupByRegex "com\\.google\\.testing.*" } }
+        mavenCentral()
+    }
+}
+rootProject.name = 'MyMusic'
+include ':app'
+include ':react-native-svg'
+project(':react-native-svg').projectDir = file('node_modules/react-native-svg/android')

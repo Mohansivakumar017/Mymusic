@@ -1,0 +1,25 @@
+{
+  "name": "mymusic",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "bundle": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output app/src/main/assets/index.android.bundle --assets-dest app/src/main/res --max-workers 2"
+  },
+  "dependencies": {
+    "lucide-react-native": "^0.468.0",
+    "react": "18.3.1",
+    "react-native": "0.76.9",
+    "react-native-svg": "^15.11.2"
+  },
+  "devDependencies": {
+    "@babel/core": "7.26.10",
+    "@react-native-community/cli": "15.1.3",
+    "@react-native-community/cli-platform-android": "15.1.3",
+    "@react-native/babel-preset": "0.76.9",
+    "@react-native/metro-config": "0.76.9",
+    "@types/react": "18.3.18",
+    "prettier": "^3.5.3",
+    "react-test-renderer": "^18.3.1",
+    "typescript": "5.7.3"
+  }
+}
