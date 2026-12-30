@@ -33,14 +33,14 @@ public final class Playback extends Service {
   // Android may send several events for one album. Scan once when writes settle.
   final Runnable refresh =
       () -> {
-        if (dead) return;
+        if (this.dead) return;
         io.execute(
             () -> {
               try {
                 var updated = Catalog.scan(this);
                 ui.post(
                     () -> {
-                      if (!dead) {
+                      if (!this.dead) {
                         songs = updated;
                         syncLibrary();
                         catalogVersion++;

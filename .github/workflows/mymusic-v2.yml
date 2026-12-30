@@ -26,3 +26,18 @@ jobs:
           name: MyMusic-v2-test
           path: v2/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+      - name: Start Android 35 and test the installed app
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sdkmanager "system-images;android-35;default;x86_64" "emulator" "platform-tools" >/dev/null
+          echo no | avdmanager create avd -f -n music -k "system-images;android-35;default;x86_64"
+          if [[ ! -w /dev/kvm ]]; then sudo setfacl -m u:"$USER":rw /dev/kvm; fi
+          emulator -avd music -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -camera-back none > /tmp/avd.log 2>&1 &
+          trap 'adb logcat -d -s AndroidRuntime ReactNativeJS | tail -100; tail -20 /tmp/avd.log; adb emu kill || true' EXIT
+          adb wait-for-device
+          until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done
+          adb shell input keyevent 82
+          adb install -g v2/app/build/outputs/apk/release/app-release.apk
+          python3 v2/device_test.py
