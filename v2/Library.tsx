@@ -42,18 +42,13 @@ import Svg, {
   Path,
 } from "react-native-svg";
 import {
-  House,
   Minus,
   GripVertical,
   ImagePlus,
   AudioLines,
-  Search,
   Heart,
   Music2,
-  ListMusic,
-  ListEnd,
   Settings as Settings2,
-  Ellipsis,
   Shuffle,
   ArrowDownWideNarrow,
   ChevronDown,
@@ -249,23 +244,53 @@ const palette = (
     accent,
     glow,
     echo,
-    bg: dark ? "#09090D" : "#F2F2F7",
+    bg: dark ? "#09090F" : "#F4F5FA",
     fg: dark ? "#FFFFFF" : "#131319",
-    sub: dark ? "#C2BEC9" : "#575762",
-    line: dark ? "#FFFFFF22" : "#2420351C",
+    sub: dark ? "#D0CDD9" : "#525363",
+    line: dark ? "#FFFFFF25" : "#2420351F",
     ink: dark ? "#140D18" : "#FFFFFF",
-    panel: dark ? "#1C1C20" : "#FFFFFF",
+    panel: dark ? "#1D1D22" : "#FFFFFF",
     soft: accent + (dark ? "29" : "17"),
     high: dark ? "#FFC39C" : "#9F420D",
   };
 };
 const Colors = createContext(palette(true, true));
 const MusicFrost = requireNativeComponent<any>("MusicFrost");
-function Atmosphere() {
+const NativeGlass = requireNativeComponent<any>("MusicGlass");
+const Sleeve = requireNativeComponent<any>("MusicSleeve");
+const Lens = React.memo(function Lens({
+  radius = 24,
+  focus = 0.22,
+}: {
+  radius?: number;
+  focus?: number;
+}) {
+  const c = useContext(Colors);
+  return c.glass ? (
+    <NativeGlass
+      style={fill}
+      pointerEvents="none"
+      radius={radius}
+      light={!c.dark}
+      level={c.strength}
+      tint={c.glow}
+      focus={focus}
+    />
+  ) : null;
+});
+const Atmosphere = React.memo(function Atmosphere({ tone }: { tone?: string }) {
   const c = useContext(Colors);
   if (!c.glass) return null;
+  const solid = c.dark
+    ? ["#111119", "#171622", "#292030"]
+    : ["#F5F6FA", "#EEF0FA", "#E3E7FA"];
+  const amount = [0, 0.24, 0.52, 0.82][c.strength];
+  const glow = tone || c.glow;
   return (
-    <View style={fill} pointerEvents="none">
+    <View
+      style={[fill, { backgroundColor: solid[c.strength - 1] }]}
+      pointerEvents="none"
+    >
       <Svg
         width="100%"
         height="100%"
@@ -273,36 +298,92 @@ function Atmosphere() {
         preserveAspectRatio="none"
       >
         {[
-          [350, 110, 330, c.glow],
-          [22, 385, 310, c.echo],
-          [390, 795, 295, c.glow],
-        ].map(([x, y, r, hue], i) => (
+          [344, 134, 365, glow, 1],
+          [-22, 351, 304, c.echo, 0.8],
+          [388, 714, 295, c.echo, 0.52],
+          [128, 870, 257, glow, 0.73],
+        ].map(([x, y, r, hue, power], i) => (
           <React.Fragment key={i}>
             <Defs>
-              <RadialGradient
-                id={"light" + i}
-                cx="50%"
-                cy="50%"
-                rx="50%"
-                ry="50%"
-              >
+              <RadialGradient id={"d" + i} cx="50%" cy="50%" rx="50%" ry="50%">
                 <Stop
                   offset="0"
                   stopColor={String(hue)}
-                  stopOpacity={((i === 1 ? 0.34 : 0.49) * c.strength) / 2}
+                  stopOpacity={amount * Number(power) * (c.dark ? 0.82 : 0.64)}
+                />
+                <Stop
+                  offset=".52"
+                  stopColor={String(hue)}
+                  stopOpacity={amount * Number(power) * 0.28}
                 />
                 <Stop offset="1" stopColor={String(hue)} stopOpacity={0} />
               </RadialGradient>
             </Defs>
-            <Circle cx={x} cy={y} r={r} fill={"url(#light" + i + ")"} />
+            <Circle cx={x} cy={y} r={r} fill={"url(#d" + i + ")"} />
           </React.Fragment>
         ))}
       </Svg>
       <Gradient
         vertical
-        colors={[c.bg + "48", c.bg + "1C", c.bg + "A0", c.bg + "39"]}
+        colors={[c.bg + "51", c.bg + "00", c.bg + "68", c.bg + "13"]}
       />
     </View>
+  );
+});
+function Selection({
+  index,
+  width,
+  radius = 26,
+  inset = 5,
+}: {
+  index: number;
+  width: number;
+  radius?: number;
+  inset?: number;
+}) {
+  const c = useContext(Colors),
+    position = useRef(new Animated.Value(Math.max(0, index))).current;
+  useEffect(() => {
+    if (index >= 0)
+      Animated.spring(position, {
+        toValue: index,
+        stiffness: 340,
+        damping: 30,
+        mass: 0.78,
+        useNativeDriver: true,
+        isInteraction: false,
+      }).start();
+  }, [index, position]);
+  if (index < 0 || width < 1 || c.mono) return null;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        left: inset,
+        top: inset,
+        bottom: inset,
+        width,
+        borderRadius: radius,
+        backgroundColor: c.glass
+          ? c.dark
+            ? "#FFFFFF19"
+            : "#FFFFFFAE"
+          : c.dark
+            ? "#484852"
+            : "#FFFFFF",
+        transform: [
+          {
+            translateX: position.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, width],
+            }),
+          },
+        ],
+      }}
+    >
+      <Lens radius={radius} focus={0.22 + index * 0.16} />
+    </Animated.View>
   );
 }
 // Rounded, filled music symbols drawn in a shared 24-point grid.
@@ -330,6 +411,38 @@ const SkipForward = glyph(
 const SkipBack = glyph(
   "M23 6Q23 4 21 5.3L12.5 11V6Q12.5 4 10.5 5.3L1.5 11Q0 12 1.5 13L10.5 18.7Q12.5 20 12.5 18V13L21 18.7Q23 20 23 18Z",
 );
+const House = glyph(
+  "M2 10.2Q1 9.2 2.1 8.2L10.7 1.6Q12 .65 13.3 1.6L21.9 8.2Q23 9.2 22 10.2Q21.4 11 20 10V19Q20 22 17 22H14.5V14.5Q14.5 13.6 13.5 13.6H10.5Q9.5 13.6 9.5 14.5V22H7Q4 22 4 19V10Q2.7 11 2 10.2Z",
+);
+const ListMusic = glyph(
+  "M2 4H12Q13 4 13 5.2Q13 6.4 12 6.4H2Q1 6.4 1 5.2Q1 4 2 4ZM2 10H12Q13 10 13 11.2Q13 12.4 12 12.4H2Q1 12.4 1 11.2Q1 10 2 10ZM2 16H8Q9 16 9 17.2Q9 18.4 8 18.4H2Q1 18.4 1 17.2Q1 16 2 16ZM16 4Q16 2 17.6 2.3L22 3.5Q23 3.8 23 5V8L18.4 6.9V17.3C18.4 22.6 10.7 23.1 10.7 19C10.7 16.5 13.2 15.7 16 15.7Z",
+);
+const ListEnd = glyph(
+  "M3 4H21C22.7 4 22.7 6.5 21 6.5H3C1.3 6.5 1.3 4 3 4ZM3 10.5H21C22.7 10.5 22.7 13 21 13H3C1.3 13 1.3 10.5 3 10.5ZM3 17H12C13.7 17 13.7 19.5 12 19.5H3C1.3 19.5 1.3 17 3 17ZM16 16Q16 15 17 15.5L22 18Q23 18.6 22 19.2L17 21.7Q16 22.3 16 21Z",
+);
+const Ellipsis = glyph(
+  "M2 12a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0-4.2 0M9.9 12a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0-4.2 0M17.8 12a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0-4.2 0",
+);
+function Search({ color, size = 22 }: any) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Circle
+        cx="10"
+        cy="10"
+        r="7.25"
+        fill="none"
+        stroke={color}
+        strokeWidth={2.45}
+      />
+      <Path
+        d="M15.5 15.5L21.5 21.5"
+        stroke={color}
+        strokeWidth={2.9}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
 function T({ children, size = 15, muted = false, style, lines = 1 }: any) {
   const c = useContext(Colors);
   const weight = Number(StyleSheet.flatten(style)?.fontWeight || 400);
@@ -341,6 +454,7 @@ function T({ children, size = 15, muted = false, style, lines = 1 }: any) {
           color: muted ? c.sub : c.fg,
           fontSize: size,
           includeFontPadding: false,
+          letterSpacing: size >= 22 ? -0.8 : size >= 15 ? -0.3 : 0,
         },
         style,
         {
@@ -386,11 +500,13 @@ function Btn({
           height: dim,
           borderRadius: dim / 2,
           backgroundColor: bg,
-          opacity: pressed ? 0.55 : 1,
+          opacity: pressed ? 0.67 : 1,
+          transform: [{ scale: pressed ? 0.955 : 1 }],
         },
         style,
       ]}
     >
+      {!!bg && c.glass && dim >= 34 && <Lens radius={dim / 2} focus={0.3} />}
       <I
         size={size}
         strokeWidth={1.95}
@@ -437,12 +553,14 @@ function Gradient({
     </View>
   );
 }
-const swatches = [
-  ["#D589FF", "#6952D7", "#251B54"],
-  ["#FFCC89", "#EF6D64", "#631847"],
-  ["#8DEFD5", "#2B93AC", "#20295B"],
-  ["#FC93B4", "#A63378", "#321C4E"],
-  ["#90B8FF", "#5161BE", "#312050"],
+const coverColors = [
+  "#9E3BAA",
+  "#FA5851",
+  "#008384",
+  "#FF6331",
+  "#405AD5",
+  "#8356AB",
+  "#9751DB",
 ];
 const Cover = React.memo(function Cover({
   song,
@@ -488,7 +606,7 @@ const Cover = React.memo(function Cover({
         </Svg>
       </View>
     );
-  const n = Number(song?.id || 0) % 5;
+  const n = Number(song?.id || 0) % 7;
   return (
     <View
       style={{
@@ -496,112 +614,65 @@ const Cover = React.memo(function Cover({
         height: size,
         borderRadius: radius,
         overflow: "hidden",
-        backgroundColor: "#352B53",
+        backgroundColor: coverColors[n],
       }}
     >
-      <Gradient colors={swatches[n]} />
-      <Svg width={size} height={size} viewBox="0 0 100 100">
-        <Circle cx="50" cy="50" r="38" fill="#161225" fillOpacity={0.66} />
-        {[16, 19, 22, 26, 29, 32, 35].map((r) => (
-          <Circle
-            key={r}
-            cx="50"
-            cy="50"
-            r={r}
-            fill="none"
-            stroke="#FEFAFF"
-            strokeOpacity={0.17}
-            strokeWidth=".6"
-          />
-        ))}
-        <Circle cx="50" cy="50" r="12" fill={swatches[n][0]} />
-        <Circle cx="50" cy="50" r="3" fill="#1A152B" />
-        <Path
-          d="M50 50L21 25A38 38 0 0 1 45 12Z M50 50L79 75A38 38 0 0 1 55 88Z"
-          fill="#FFFFFF"
-          fillOpacity=".12"
-        />
-      </Svg>
-      {song && bad !== song.art && (
+      {(!song || !song.art || bad === song.art) && (
+        <Sleeve style={fill} number={n} />
+      )}
+      {song && !!song.art && bad !== song.art && (
         <Image
           source={{ uri: song.art }}
+          resizeMode="cover"
+          fadeDuration={100}
           onError={() => set(song.art)}
           style={fill}
         />
       )}
+      <View
+        pointerEvents="none"
+        style={[
+          fill,
+          { borderRadius: radius, borderColor: "#FFFFFF2C", borderWidth: 1 },
+        ]}
+      />
     </View>
   );
 });
-function Panel({ children, style, song, floating }: any) {
+function Panel({ children, style, song, floating, focus = 0.22 }: any) {
   const c = useContext(Colors);
+  const radius = StyleSheet.flatten(style)?.borderRadius ?? (c.glass ? 24 : 19);
+  const opacity = c.dark
+    ? ["", "DD", "92", "57"][c.strength]
+    : ["", "EE", "A5", "62"][c.strength];
   return (
     <View
       style={[
         {
-          borderRadius: c.glass ? 26 : 18,
+          borderRadius: radius,
           overflow: "hidden",
           backgroundColor: c.glass
-            ? c.dark
-              ? "#16131F7A"
-              : "#FFFFFF8A"
+            ? (c.dark ? "#141322" : "#FFFFFF") + opacity
             : c.panel,
           borderWidth: 1,
-          borderColor: c.mono
-            ? c.fg
-            : c.glass
-              ? c.dark
-                ? "#FFFFFF36"
-                : "#FFFFFFCA"
-              : "transparent",
-          borderTopColor: c.mono
-            ? c.fg
-            : c.glass
-              ? c.dark
-                ? "#FFFFFF79"
-                : "#FFFFFF"
-              : "transparent",
+          borderColor: c.mono ? c.fg : "transparent",
         },
         style,
       ]}
     >
       {c.glass && (
-        <View pointerEvents="none" style={fill}>
+        <View
+          pointerEvents="none"
+          style={[fill, { left: -1, right: -1, top: -1, bottom: -1 }]}
+        >
           {!floating && song?.art ? (
             <Image
               source={{ uri: song.art }}
-              style={[fill, { opacity: c.dark ? 0.18 : 0.12 }]}
-              blurRadius={34}
+              style={[fill, { opacity: (c.dark ? 0.065 : 0.04) * c.strength }]}
+              blurRadius={22}
             />
           ) : null}
-          {floating && (
-            <View
-              style={[
-                fill,
-                { backgroundColor: c.dark ? "#14131D68" : "#FFFFFF62" },
-              ]}
-            />
-          )}
-          <Gradient
-            colors={
-              c.dark
-                ? ["#FFFFFF25", "#FFFFFF08", c.echo + "0C", "#FFFFFF1F"]
-                : ["#FFFFFFD2", "#FFFFFF3F", c.glow + "09", "#FFFFFF99"]
-            }
-          />
-          <View
-            style={{
-              position: "absolute",
-              left: 16,
-              right: 16,
-              top: 0,
-              height: 1,
-              opacity: 0.72,
-            }}
-          >
-            <Gradient
-              colors={["#FFFFFF00", "#FFFFFFAD", "#FFFFFF07", "#FFFFFF50"]}
-            />
-          </View>
+          <Lens radius={radius} focus={focus} />
         </View>
       )}
       {children}
@@ -626,7 +697,10 @@ function Action({ children, onPress, secondary = false, icon: I }: any) {
         },
       ]}
     >
-      {I && <I color={secondary ? c.accent : c.ink} size={19} />}
+      <Lens radius={25} />
+      {I && (
+        <I color={secondary ? c.accent : c.ink} strokeWidth={2.5} size={19} />
+      )}
       <T style={{ color: secondary ? c.accent : c.ink, ...bold }}>{children}</T>
     </Pressable>
   );
@@ -643,7 +717,7 @@ function Item({ icon: I, title, sub, onPress, end, danger = false }: any) {
         row,
         {
           opacity: pressed ? 0.58 : 1,
-          minHeight: 58,
+          minHeight: 56,
           paddingVertical: 10,
           gap: 13,
           paddingHorizontal: 14,
@@ -657,7 +731,7 @@ function Item({ icon: I, title, sub, onPress, end, danger = false }: any) {
             {
               width: 31,
               height: 31,
-              borderRadius: 9,
+              borderRadius: 10,
               borderWidth: c.mono ? 1 : 0,
               borderColor: c.fg,
               backgroundColor: c.mono
@@ -671,18 +745,34 @@ function Item({ icon: I, title, sub, onPress, end, danger = false }: any) {
                         Equalizer: "#FA823C",
                         Transitions: "#3478F6",
                         "Full separation": "#25A96F",
+                        "Sleep timer": "#6856CF",
+                        "Scan for music": "#4280F1",
+                        "Included folders": "#3298E2",
+                        "Glass intensity": "#4383DD",
+                        "Haptic feedback": "#805ED9",
+                        "Export library": "#27AA76",
+                        "Restore library": "#4282E2",
+                        "Audio details": "#4584F8",
+                        "Edit song": "#9C59C2",
+                        "Import lyrics": "#8855D1",
+                        "Play next": "#4186F7",
+                        "Add to playlist": "#29A87A",
+                        "Order remaining songs": "#8152BF",
+                        "Listening statistics": "#FC7042",
                       } as Record<string, string>
                     )[title] || c.glow,
             },
           ]}
         >
-          <I color={c.mono ? c.fg : "white"} size={19} strokeWidth={2.2} />
+          <Lens radius={10} />
+          <I color={c.mono ? c.fg : "white"} size={18} strokeWidth={2.2} />
         </View>
       )}
       <View style={{ flex: 1, gap: 4 }}>
         <T
+          size={16}
           style={{
-            fontWeight: "600",
+            fontWeight: "500",
             color: !c.mono && danger ? "#ED6582" : c.fg,
           }}
         >
@@ -938,13 +1028,18 @@ const QuickTrack = React.forwardRef<
           marginHorizontal: 9,
           marginBottom: bottom,
           maxHeight: height * 0.85,
-          backgroundColor: c.panel,
-          borderColor: c.glass ? (c.dark ? "#ffffff3a" : "#ffffff") : c.line,
+          backgroundColor: c.glass
+            ? c.dark
+              ? "#161520F4"
+              : "#F8F9FFF4"
+            : c.panel,
+          borderColor: c.glass ? "transparent" : c.line,
           borderWidth: 1,
           borderRadius: 25,
           overflow: "hidden",
         }}
       >
+        <Lens radius={25} focus={0.3} />
         <View
           style={[
             row,
@@ -1028,9 +1123,7 @@ function Popup({ children, close, bottom, height, title }: any) {
           ],
         }}
       >
-        {c.glass && (
-          <Gradient colors={[c.glow + "24", c.panel, c.echo + "15"]} />
-        )}
+        {c.glass && <Lens radius={28} focus={0.32} />}
         <View
           style={{
             alignSelf: "center",
@@ -1251,7 +1344,7 @@ function Seek({ position: initialPosition, duration, seek }: any) {
         <View
           pointerEvents="none"
           style={{
-            height: 8,
+            height: drag === null ? 6 : 9,
             borderRadius: 5,
             borderWidth: c.mono ? 1 : 0,
             borderColor: c.fg,
@@ -1261,7 +1354,7 @@ function Seek({ position: initialPosition, duration, seek }: any) {
           <View
             style={{
               width: frac * w,
-              height: c.mono ? 6 : 8,
+              height: drag === null ? (c.mono ? 4 : 6) : c.mono ? 7 : 9,
               borderRadius: 4,
               backgroundColor: c.accent,
             }}
@@ -1273,7 +1366,7 @@ function Seek({ position: initialPosition, duration, seek }: any) {
               backgroundColor: c.accent,
               borderRadius: 10,
               position: "absolute",
-              top: -4,
+              top: drag === null ? -4 : -2.5,
               left: frac * (w - 14),
             }}
           />
@@ -1649,7 +1742,7 @@ export default function Library() {
   }
   const bottom = Number(Platform.Version) >= 35 ? 56 : 9;
   const top = (StatusBar.currentHeight || 24) + 10;
-  const artSize = Math.max(145, Math.min(width - 64, height * 0.405, 480));
+  const artSize = Math.max(145, Math.min(width - 54, height * 0.408, 480));
   const scale = useRef(new Animated.Value(1)).current;
   const scene = useRef(new Animated.Value(1)).current;
   const artwork = useRef(new Animated.Value(1)).current;
@@ -1657,7 +1750,7 @@ export default function Library() {
     scene.setValue(0);
     Animated.timing(scene, {
       toValue: 1,
-      duration: 205,
+      duration: 170,
       useNativeDriver: true,
     }).start();
   }, [page, tab, detail, scene]);
@@ -1665,13 +1758,13 @@ export default function Library() {
     artwork.setValue(0);
     Animated.timing(artwork, {
       toValue: 1,
-      duration: 260,
+      duration: 215,
       useNativeDriver: true,
     }).start();
   }, [state.id, artwork]);
   useEffect(() => {
     Animated.spring(scale, {
-      toValue: state.playing ? 1 : 0.9,
+      toValue: state.playing ? 1 : 0.935,
       stiffness: 205,
       damping: 23,
       mass: 1,
@@ -1690,8 +1783,8 @@ export default function Library() {
       size={dim * 0.45}
       label={state.playing ? "Pause" : "Play"}
       dim={dim}
-      bg={c.accent}
-      color={c.ink}
+      bg={dim > 50 && !c.mono ? c.fg : c.accent}
+      color={dim > 50 ? c.bg : c.ink}
       onPress={() => {
         tap();
         send("toggle");
@@ -1702,6 +1795,8 @@ export default function Library() {
     <Btn
       icon={Heart}
       label="Favorite"
+      bg={c.glass ? c.soft : undefined}
+      dim={40}
       solid={prefs.liked.includes(s.id)}
       color={!c.mono && prefs.liked.includes(s.id) ? "#F66792" : c.sub}
       onPress={() => toggleLike(s.id)}
@@ -1712,9 +1807,10 @@ export default function Library() {
     <T
       size={12}
       style={{
-        color: c.accent,
-        fontWeight: "700",
-        letterSpacing: 1.35,
+        color: c.sub,
+        fontWeight: "600",
+        marginLeft: 10,
+        letterSpacing: 1,
         marginTop: 18,
         marginBottom: 10,
       }}
@@ -1733,7 +1829,19 @@ export default function Library() {
           { height: 73, opacity: pressed ? 0.55 : 1, gap: 12 },
         ]}
       >
-        <Cover song={s} size={52} />
+        <Cover song={s} size={50} radius={11} />
+        {!c.mono && (
+          <View
+            style={{
+              position: "absolute",
+              left: 62,
+              right: 0,
+              height: StyleSheet.hairlineWidth,
+              bottom: 0,
+              backgroundColor: c.line,
+            }}
+          />
+        )}
         <View style={{ flex: 1, gap: 5 }}>
           <View style={[row, { gap: 6 }]}>
             {playing && <Pulse active={state.playing} />}
@@ -1888,18 +1996,27 @@ export default function Library() {
             style={[
               row,
               {
-                borderRadius: 15,
+                height: 41,
+                marginVertical: 9,
+                borderRadius: 22,
                 padding: 4,
-                marginTop: 7,
-                marginBottom: 9,
                 backgroundColor: c.mono
                   ? c.bg
-                  : c.dark
-                    ? "#FFFFFF18"
-                    : "#22223212",
+                  : c.glass
+                    ? c.dark
+                      ? "#08071845"
+                      : "#F6F7FF5E"
+                    : c.line,
               },
             ]}
           >
+            <Lens radius={22} />
+            <Selection
+              width={(width - 44) / 4}
+              index={tab}
+              radius={18}
+              inset={4}
+            />
             {tabs.map((v, i) => (
               <Pressable
                 key={v}
@@ -1910,16 +2027,9 @@ export default function Library() {
                   center,
                   {
                     flex: 1,
-                    height: 34,
-                    borderRadius: 12,
-                    backgroundColor:
-                      i === tab
-                        ? c.mono
-                          ? c.fg
-                          : c.dark
-                            ? "#FFFFFF32"
-                            : "#FFFFFF"
-                        : "transparent",
+                    height: 33,
+                    borderRadius: 18,
+                    backgroundColor: c.mono && tab === i ? c.fg : "transparent",
                   },
                 ]}
               >
@@ -1937,48 +2047,59 @@ export default function Library() {
           </View>
         )}
         {page === 0 && !detail && !term && !!visible.length && (
-          <Panel style={{ marginVertical: 8 }} song={current}>
+          <Panel
+            style={{ marginVertical: 5, borderRadius: 26 }}
+            song={current}
+            focus={0.72}
+          >
             <Gradient
               colors={[
-                c.glow + (c.glass ? "10" : "0F"),
-                c.glow + "28",
-                c.echo + "36",
+                c.glow + (c.glass ? "04" : "0C"),
+                c.glow + "18",
+                c.echo + "42",
               ]}
             />
-            {[2, 1, 0].map((i) => (
-              <View
-                key={i}
-                style={{
-                  position: "absolute",
-                  right: Math.max(12, width * 0.058) - i * 12,
-                  top: 24 - i * 4,
-                  transform: [{ rotate: i * 12 - 7 + "deg" }],
-                  elevation: 5 + i,
-                  backgroundColor: c.panel,
-                  borderRadius: 17,
-                }}
-              >
-                <Cover
-                  song={
-                    i === 0 && current ? current : visible[i % visible.length]
-                  }
-                  size={Math.min(111, width * 0.27)}
-                  radius={17}
-                />
-              </View>
-            ))}
-            <View style={{ padding: 18, alignItems: "flex-start", gap: 8 }}>
+            {[2, 1, 0].map((i) => {
+              const art = Math.min(114, width * 0.258);
+              return (
+                <View
+                  key={i}
+                  style={{
+                    position: "absolute",
+                    right: Math.max(30, width * 0.12) - i * 14,
+                    top: 68 - art / 2 - i * 2,
+                    transform: [{ rotate: i * 13 - 10 + "deg" }],
+                    elevation: 3 + (2 - i) * 3,
+                    backgroundColor: c.panel,
+                    borderRadius: 16,
+                  }}
+                >
+                  <Cover
+                    song={
+                      i === 0 && current
+                        ? current
+                        : visible[
+                            (i + (current ? visible.indexOf(current) : 0)) %
+                              visible.length
+                          ]
+                    }
+                    size={art}
+                    radius={16}
+                  />
+                </View>
+              );
+            })}
+            <View style={{ padding: 18, gap: 6, alignItems: "flex-start" }}>
               <T
-                size={12}
-                style={{
-                  color: c.sub,
-                  letterSpacing: 1.4,
-                  fontWeight: "700",
-                }}
+                size={11}
+                style={{ letterSpacing: 1.5, color: c.sub, fontWeight: "600" }}
               >
-                ON DEVICE
+                ON THIS DEVICE
               </T>
-              <T size={25} style={{ ...bold, marginBottom: 5 }}>
+              <T
+                size={25}
+                style={{ ...bold, marginBottom: 3, maxWidth: width * 0.46 }}
+              >
                 {visible.length} {visible.length === 1 ? "song" : "songs"}
               </T>
               <Action
@@ -2009,12 +2130,9 @@ export default function Library() {
         )}
         {page === 0 && (
           <View
-            style={[
-              row,
-              { justifyContent: "space-between", marginVertical: 7 },
-            ]}
+            style={[row, { justifyContent: "space-between", marginTop: 5 }]}
           >
-            <T size={20} style={bold}>
+            <T size={22} style={bold}>
               {term ? "Results" : detail || tab === 0 ? "Songs" : tabs[tab]}
             </T>
             {(!tab || detail) && (
@@ -2154,7 +2272,7 @@ export default function Library() {
       >
         {hero && (
           <Panel song={hero} style={{ padding: 16 }}>
-            <Gradient colors={[c.glow + "30", c.echo + "10", c.glow + "1D"]} />
+            <Gradient colors={[c.glow + "12", c.echo + "08", c.glow + "22"]} />
             <View style={[row, { gap: 16 }]}>
               <Cover
                 song={hero}
@@ -2487,11 +2605,7 @@ export default function Library() {
           <Item
             icon={Blend}
             title="Liquid Glass"
-            sub={
-              c.mono
-                ? "Black keeps surfaces solid"
-                : "Blur, tinted light and floating controls"
-            }
+            sub={c.mono ? "Black keeps surfaces solid" : undefined}
             end={
               c.mono ? (
                 <T>Off</T>
@@ -2504,9 +2618,62 @@ export default function Library() {
               )
             }
           />
+          {c.glass && (
+            <Pressable
+              accessibilityLabel="Glass intensity"
+              accessibilityRole="button"
+              onPress={() => show("Glass intensity")}
+              style={[
+                row,
+                {
+                  marginLeft: 15,
+                  paddingVertical: 10,
+                  paddingRight: 14,
+                  gap: 13,
+                  borderTopWidth: StyleSheet.hairlineWidth,
+                  borderTopColor: c.line,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  row,
+                  center,
+                  {
+                    width: 30,
+                    height: 30,
+                    gap: 2.5,
+                    borderRadius: 10,
+                    backgroundColor: "#6476EB",
+                  },
+                ]}
+              >
+                <Lens radius={10} />
+                {[1, 2, 3].map((i) => (
+                  <View
+                    key={i}
+                    style={{
+                      height: 6 + i * 4,
+                      width: 3.4,
+                      borderRadius: 3,
+                      backgroundColor:
+                        prefs.strength >= i ? "#FFFFFF" : "#FFFFFF5A",
+                    }}
+                  />
+                ))}
+              </View>
+              <T size={16} style={{ flex: 1, fontWeight: "500" }}>
+                Glass intensity
+              </T>
+              <T muted size={14}>
+                {["", "Subtle", "Balanced", "Vivid"][prefs.strength]}
+              </T>
+              <ChevronRight color={c.sub} size={16} />
+            </Pressable>
+          )}
         </Panel>
         {smallLabel("App color")}
-        <Panel style={{ padding: 12 }}>
+        <Panel style={{ paddingHorizontal: 12, paddingVertical: 10 }}>
           <View style={[row, { justifyContent: "space-between" }]}>
             {tints.map(([name, night, day]) => {
               const selected = name === c.tint;
@@ -2627,12 +2794,6 @@ export default function Library() {
         {smallLabel("Personalization")}
         <Panel>
           <Item
-            title="Glass intensity"
-            sub={["", "Subtle", "Balanced", "Vivid"][prefs.strength]}
-            icon={Blend}
-            onPress={() => show("Glass intensity")}
-          />
-          <Item
             title="Album colors"
             icon={Music2}
             sub="Tint Now Playing using the artwork"
@@ -2735,7 +2896,7 @@ export default function Library() {
           />
         </Panel>
         <T muted size={12} style={{ textAlign: "center", paddingTop: 22 }}>
-          MyMusic 2.2 · Offline
+          MyMusic 2.3 · Offline
         </T>
       </ScrollView>
     );
@@ -3184,7 +3345,11 @@ export default function Library() {
   }
   function player(s: Song) {
     const tint =
-      prefs.dynamic && !c.mono && artTint && artId === s.id ? artTint : "";
+      prefs.dynamic && !c.mono
+        ? artTint && artId === s.id
+          ? artTint
+          : coverColors[Number(s.id) % 7]
+        : "";
     return (
       <View
         testID="player-expanded"
@@ -3197,7 +3362,7 @@ export default function Library() {
         }}
         style={[fill, { backgroundColor: c.bg }]}
       >
-        <Atmosphere />
+        <Atmosphere tone={tint} />
         {!!tint && (
           <Gradient
             vertical
@@ -3219,29 +3384,43 @@ export default function Library() {
             flexGrow: 1,
             justifyContent: "space-between",
             paddingTop: top,
-            paddingBottom: bottom + 12,
-            paddingHorizontal: 25,
-            gap: 14,
+            paddingBottom: bottom + 9,
+            paddingHorizontal: 24,
+            gap: 10,
           }}
         >
           <View style={[row, { justifyContent: "space-between" }]}>
-            <Btn icon={ChevronDown} label="Collapse" onPress={collapse} />
+            <Btn
+              icon={ChevronDown}
+              label="Collapse"
+              dim={40}
+              size={25}
+              bg={c.glass ? c.soft : c.panel}
+              onPress={collapse}
+            />
             <View style={[center, { flex: 1, gap: 5 }]}>
               <T
                 size={11}
                 style={{
                   fontWeight: "700",
-                  letterSpacing: 1.8,
-                  color: c.accent,
+                  letterSpacing: 1.7,
+                  color: c.sub,
                 }}
               >
                 NOW PLAYING
               </T>
-              <T muted size={13}>
+              <T size={15} style={{ fontWeight: "600" }}>
                 {q.source}
               </T>
             </View>
-            <Btn icon={Ellipsis} label="Song options" onPress={() => more(s)} />
+            <Btn
+              icon={Ellipsis}
+              size={20}
+              dim={40}
+              bg={c.glass ? c.soft : c.panel}
+              label="Song options"
+              onPress={() => more(s)}
+            />
           </View>
           {lyricMode ? (
             <Panel style={{ height: artSize, padding: 20 }}>
@@ -3273,7 +3452,7 @@ export default function Library() {
                 testID="large-art"
                 collapsable={false}
                 style={{
-                  elevation: c.mono ? 0 : 8,
+                  elevation: c.mono ? 0 : 12,
                   borderRadius: 26,
                   backgroundColor: c.panel,
                   opacity: artwork,
@@ -3298,7 +3477,7 @@ export default function Library() {
                 <T size={25} style={bold}>
                   {s.title}
                 </T>
-                <T muted size={16}>
+                <T size={16} style={{ color: c.sub, fontWeight: "500" }}>
                   {s.artist} · {s.album}
                 </T>
               </View>
@@ -3327,15 +3506,15 @@ export default function Library() {
             <Btn
               label="Previous"
               icon={SkipBack}
-              size={29}
+              size={34}
               solid
               onPress={() => send("prev")}
             />
-            {playButton(70)}
+            {playButton(66)}
             <Btn
               label="Next"
               icon={SkipForward}
-              size={29}
+              size={34}
               solid
               onPress={() => send("next")}
             />
@@ -3350,7 +3529,12 @@ export default function Library() {
             song={s}
             style={[
               row,
-              { justifyContent: "space-around", padding: 4, borderRadius: 32 },
+              {
+                justifyContent: "space-around",
+                padding: 5,
+                borderRadius: 32,
+                marginHorizontal: 8,
+              },
             ]}
           >
             <Btn
@@ -3380,6 +3564,7 @@ export default function Library() {
   const dockHeight =
     bottom + 89 + (current && songs.length && status === "Ready" ? 76 : 0);
   const sceneKey = [
+    c.strength,
     page,
     tab,
     detail,
@@ -3432,41 +3617,59 @@ export default function Library() {
               {detail || page === 2 || page === 3 ? (
                 <Btn label="Back" icon={ChevronLeft} onPress={back} dim={32} />
               ) : page === 0 ? (
-                <LibraryBig size={32} color={c.accent} />
+                <LibraryBig size={29} color={c.accent} />
               ) : null}
               <T style={[titleStyle, { flex: 1, fontSize: detail ? 23 : 33 }]}>
                 {detail ? name : page === 0 ? "MyMusic" : sections[page]}
               </T>
-              {(page === 0 || detail) && !noAccess && (
-                <Btn
-                  icon={Search}
-                  color={c.accent}
-                  bg={c.soft}
-                  dim={40}
-                  label="Search library"
-                  onPress={() => setSearch(true)}
-                />
-              )}
-              {page !== 2 && page !== 3 && !detail && (
-                <Btn
-                  label="Queue"
-                  icon={ListEnd}
-                  dim={40}
-                  color={c.accent}
-                  bg={c.soft}
-                  onPress={() => navigate(2)}
-                />
-              )}
-              {page !== 3 && page !== 2 && !detail && (
-                <Btn
-                  icon={Settings2}
-                  label="Settings"
-                  onPress={() => navigate(3)}
-                  bg={c.soft}
-                  color={c.accent}
-                  dim={40}
-                />
-              )}
+              <View
+                style={[
+                  row,
+                  {
+                    borderRadius: 25,
+                    backgroundColor: c.glass
+                      ? c.dark
+                        ? "#12101B4C"
+                        : "#FFFFFF52"
+                      : "transparent",
+                    paddingHorizontal: c.glass ? 4 : 0,
+                  },
+                ]}
+              >
+                {(page === 0 || detail || page === 1 || page === 4) && (
+                  <Lens radius={25} focus={0.65} />
+                )}
+                {(page === 0 || detail) && !noAccess && (
+                  <Btn
+                    icon={Search}
+                    color={c.glass ? c.fg : c.accent}
+                    bg={undefined}
+                    dim={40}
+                    label="Search library"
+                    onPress={() => setSearch(true)}
+                  />
+                )}
+                {page !== 2 && page !== 3 && !detail && (
+                  <Btn
+                    label="Queue"
+                    icon={ListEnd}
+                    dim={40}
+                    color={c.glass ? c.fg : c.accent}
+                    bg={undefined}
+                    onPress={() => navigate(2)}
+                  />
+                )}
+                {page !== 3 && page !== 2 && !detail && (
+                  <Btn
+                    icon={Settings2}
+                    label="Settings"
+                    onPress={() => navigate(3)}
+                    bg={undefined}
+                    color={c.glass ? c.fg : c.accent}
+                    dim={40}
+                  />
+                )}
+              </View>
             </>
           )}
         </View>
@@ -3602,12 +3805,14 @@ export default function Library() {
             {c.glass && (
               <>
                 <MusicFrost
-                  style={[fill, { opacity: c.strength * 0.28 }]}
+                  style={[fill, { opacity: [0, 0.28, 0.65, 0.9][c.strength] }]}
+                  level={c.strength}
+                  mini={!!current && !noAccess}
                   sceneKey={sceneKey}
                 />
                 <Gradient
                   vertical
-                  colors={[c.bg + "BA", c.glow + "18", c.bg + "6A", c.bg]}
+                  colors={[c.bg + "93", c.glow + "29", c.echo + "22", c.bg]}
                 />
               </>
             )}
@@ -3616,7 +3821,8 @@ export default function Library() {
             <Panel
               song={current}
               floating
-              style={{ marginHorizontal: 12, borderRadius: c.glass ? 26 : 17 }}
+              style={{ marginHorizontal: 12, borderRadius: c.glass ? 32 : 17 }}
+              focus={state.playing ? 0.76 : 0.2}
             >
               <View style={[row, { padding: 9, gap: 10 }]}>
                 <Pressable
@@ -3631,7 +3837,11 @@ export default function Library() {
                   }}
                 >
                   <View testID="mini-art" collapsable={false}>
-                    <Cover song={current} size={46} radius={13} />
+                    <Cover
+                      song={current}
+                      size={46}
+                      radius={c.glass ? 20 : 13}
+                    />
                   </View>
                   <View style={{ flex: 1, gap: 4 }}>
                     <T style={{ fontWeight: "700" }}>{current.title}</T>
@@ -3665,6 +3875,13 @@ export default function Library() {
               },
             ]}
           >
+            {c.glass && (
+              <Selection
+                index={[4, 0, 1, 5].indexOf(page)}
+                width={(width - 36) / 4}
+                radius={30}
+              />
+            )}
             {[4, 0, 1, 5].map((i) => {
               const label = sections[i],
                 I = [LibraryBig, ListMusic, ListEnd, Settings2, House, Search][
@@ -3687,21 +3904,17 @@ export default function Library() {
                       height: 55,
                       borderRadius: 28,
                       backgroundColor:
-                        i === page && c.mono
-                          ? c.fg
-                          : i === page && c.glass
-                            ? c.soft
-                            : "transparent",
+                        i === page && c.mono ? c.fg : "transparent",
                     },
                   ]}
                 >
                   <I
                     color={color}
-                    size={22}
+                    size={23}
                     strokeWidth={page === i ? 2.4 : 1.8}
                   />
                   <T
-                    size={12}
+                    size={11}
                     style={{ color, fontWeight: page === i ? "700" : "500" }}
                   >
                     {label}

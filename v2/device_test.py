@@ -108,8 +108,8 @@ print("Session after reopening",playing())
 img = screen("mini")
 w,h = img.size
 candidates = []
-for y in range(int(h*.60),int(h*.94)):
-    xs = [x for x in range(int(w*.61),int(w*.87)) if sum(abs(a-b) for a,b in zip(img.getpixel((x,y)),(255,100,130))) < 20]
+for y in range(int(h*.69),int(h*.827)):
+    xs = [x for x in range(int(w*.61),int(w*.87)) if sum(abs(a-b) for a,b in zip(img.getpixel((x,y)),(255,100,130))) < 62]
     if len(xs)>w*.036:
         candidates.append((len(xs), (xs[0]+xs[-1])//2, y))
 assert candidates, "No visible transport button"
@@ -170,6 +170,17 @@ tap("Settings")
 tap("Ocean")
 time.sleep(.7)
 on = screen("glass-on")
+from PIL import ImageChops, ImageStat
+intensity = []
+for effect in ("Subtle", "Vivid", "Balanced"):
+    tap("Glass intensity")
+    tap(effect)
+    time.sleep(.8)
+    intensity.append(screen("glass-"+effect.lower()))
+for lhs, rhs in [(0,2),(2,1)]:
+    diff=sum(ImageStat.Stat(ImageChops.difference(intensity[lhs],intensity[rhs])).mean)
+    print("Glass intensity delta",lhs,rhs,diff)
+    assert diff > 9
 tap("Switch glass")
 time.sleep(.7)
 off = screen("glass-off")
@@ -184,6 +195,10 @@ screen("light")
 tap("Library")
 time.sleep(.7)
 screen("light-library")
+tap("Albums")
+time.sleep(.45)
+screen("albums")
+tap("Songs")
 tap("Home")
 time.sleep(.6)
 screen("home")

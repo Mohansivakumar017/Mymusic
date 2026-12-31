@@ -30,7 +30,7 @@ public final class PlayerApp extends Application implements ReactApplication {
                 }
 
                 public List<ViewManager> createViewManagers(ReactApplicationContext context) {
-                  return Collections.singletonList(new FrostManager());
+                  return Arrays.asList(new FrostManager(), new GlassManager(), new ArtManager());
                 }
               });
         }

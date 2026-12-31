@@ -1,12 +1,12 @@
-# MyMusic 2.2
+# MyMusic 2.3
 
 An offline Android player for music indexed by Android on this device. The React Native and TypeScript UI talks to a Java foreground service. This is a separate Android application from the original player in the repository root. The two versions can coexist. Their private libraries and settings are separate.
 
-## Installing 2.2
+## Installing 2.3
 
-Install the APK from the ZIP on Android 8 or newer. This test build has its own application ID, `in.mohan.mymusic.player`, so it can coexist with 2.1.0 even when built with a different test certificate. On the same phone, use Settings → Export library in the previous app, then Settings → Restore library in MyMusic 2.2. Check that playlists and likes came across before removing anything. The music files stay on the device. Shuffle history and the current queue stay with the old app.
+Use the signed distribution ZIP on Android 8 or newer. Install over 2.2.0 with the same signing certificate to keep the app data. The GitHub Actions test APK uses a temporary certificate and cannot replace a separately signed installation. This test build has its own application ID, `in.mohan.mymusic.player`, so it can coexist with 2.1.0 even when built with a different test certificate. On the same phone, use Settings → Export library in the previous app, then Settings → Restore library in MyMusic 2.3. Check that playlists and likes came across before removing anything. The music files stay on the device. Shuffle history and the current queue stay with the old app.
 
-Choose one of nine colors under Settings → App color. Dark mode and Liquid Glass each have their own switch. Try scrolling the library behind the player and navigation bar. Glass uses an in-app, downsampled blur of the scrolling content with tinted surfaces and highlights. Devices that cannot draw artwork to a software canvas still show the tinted background. The icons are original music symbols and Lucide icons.
+Choose one of nine colors under Settings → App color. Dark mode and Liquid Glass each have their own switch. Try scrolling the library behind the player and navigation bar. Choose Subtle, Balanced or Vivid in Settings → Glass intensity. The dock uses a downsampled blur of the scrolling list, with a curved sampling pattern around floating controls. Layered highlights and tinted surfaces follow the selected accent. The abstract covers only appear when a track has no usable artwork. Devices that cannot draw artwork to a software canvas still show the tinted background. The icons are original music symbols and Lucide icons.
 
 Black removes hue from the entire in-app UI, replacing colorful covers with record graphics. The glass preference is preserved but suspended while Black is selected. Change Dark mode to invert the colors. Return to a color to restore covers and glass. The optional Midnight launcher icon is under Settings → App icon. Inter is bundled by the build with its OFL license.
 
