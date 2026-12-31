@@ -30,14 +30,21 @@ jobs:
         timeout-minutes: 12
         run: |
           set -euo pipefail
-          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          tools="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)"
+          export PATH="$(dirname "$tools"):$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager "system-images;android-35;default;x86_64" "emulator" "platform-tools" >/dev/null
           echo no | avdmanager create avd -f -n music -k "system-images;android-35;default;x86_64"
-          if [[ ! -w /dev/kvm ]]; then sudo setfacl -m u:"$USER":rw /dev/kvm; fi
+          if [[ ! -w /dev/kvm ]]; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
           emulator -avd music -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -camera-back none > /tmp/avd.log 2>&1 &
-          trap 'adb logcat -d -s AndroidRuntime ReactNativeJS | tail -100; tail -20 /tmp/avd.log; adb emu kill || true' EXIT
-          adb wait-for-device
+          trap 'adb logcat -d -s AndroidRuntime:E ReactNativeJS:V | tail -100; tail -20 /tmp/avd.log; adb emu kill || true' EXIT
+          timeout 180 adb wait-for-device
           until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done
           adb shell input keyevent 82
+          adb shell wm dismiss-keyguard
+          adb shell settings put system screen_off_timeout 900000
+          adb shell mkdir -p /sdcard/Music
           adb install -g v2/app/build/outputs/apk/release/app-release.apk
           python3 v2/device_test.py

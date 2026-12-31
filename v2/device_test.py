@@ -33,12 +33,12 @@ def tap(label):
     def locate():
         # A React Native Pressable can expose its text as an accessibility label.
         shell("uiautomator", "dump", "/data/local/tmp/mymusic-ui.xml")
-        xml = shell("cat", "/data/local/tmp/mymusic-ui.xml")
+        xml = shell("sh", "-c", "'cat /data/local/tmp/mymusic-ui.xml 2>/dev/null || true'")
         if "<hierarchy" not in xml:
             return False
         root = ET.fromstring(xml)
         for node in root.iter("node"):
-            if label in (node.get("text", ""), node.get("content-desc", "")):
+            if any(label in v for v in (node.get("text", ""), node.get("content-desc", ""))):
                 x, y, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                 shell("input", "tap", str((x+x2)//2), str((y+y2)//2))
                 return True
@@ -83,4 +83,5 @@ print("Playback order", seen)
 assert len(set(seen[:5])) == 5 and seen[0] == seen[-1]
 shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
 tap("Pause")
+wait_for("Pause reflected in Android session", lambda: re.search(r"state=(?:PAUSED|2)", shell("dumpsys", "media_session")), 15)
 print("Player resumed and paused from the mini player")
