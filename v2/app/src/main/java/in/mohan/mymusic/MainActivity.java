@@ -18,6 +18,8 @@ public final class MainActivity extends ReactActivity {
   private int axis;
   private boolean watching;
   private BitmapDrawable tile;
+  private final RectEvaluator evaluator = new RectEvaluator(new Rect());
+  private Bitmap snapshot;
   private Rect big, small;
   private ReactContext bridge;
 
@@ -57,10 +59,15 @@ public final class MainActivity extends ReactActivity {
     View mini = named("mini-art");
     if (mini == null || mini.getWidth() == 0) return;
     big = bounds(cover);
+    big.right = big.left + Math.round(cover.getWidth() * cover.getScaleX());
+    big.bottom = big.top + Math.round(cover.getHeight() * cover.getScaleY());
     small = bounds(mini);
     try {
-      int size = Math.min(540, cover.getWidth());
-      Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+      int size = Math.min(420, cover.getWidth());
+      if (snapshot == null || snapshot.getWidth() != size)
+        snapshot = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+      Bitmap b = snapshot;
+      b.eraseColor(Color.TRANSPARENT);
       Canvas canvas = new Canvas(b);
       canvas.scale((float) size / cover.getWidth(), (float) size / cover.getHeight());
       cover.draw(canvas);
@@ -78,7 +85,7 @@ public final class MainActivity extends ReactActivity {
     distance = t;
     sheet.setTranslationY(sheet.getHeight() * t);
     sheet.setAlpha(Math.min(1, (1 - t) * 2.6f));
-    if (tile != null) tile.setBounds(new RectEvaluator().evaluate(t, big, small));
+    if (tile != null) tile.setBounds(evaluator.evaluate(t, big, small));
   }
 
   void motion(ReactContext ctx, boolean open) {

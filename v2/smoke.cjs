@@ -8,7 +8,7 @@ const songs = Array.from({ length: 6 }, (_, i) => ({
   id: String(i + 1),
   title: "Song " + (i + 1),
   album: "Album",
-  artist: "Artist",
+  artist: i < 3 ? "Artist A" : "Artist B",
   duration: 120000,
   added: 5,
   folder: "/Music",
@@ -40,6 +40,10 @@ let state = {
   repeat: false,
 };
 const music = {
+  info: async () =>
+    JSON.stringify({ format: "WAV", "sample-rate": 44100, bitrate: 1411200 }),
+  icon: async () => true,
+
   bar: () => {},
   request: async (cmd, raw) => {
     const a = JSON.parse(raw);
@@ -55,6 +59,15 @@ const music = {
       queue.played.push(state.id);
       state.playing = true;
       state.rev++;
+    }
+    if (cmd === "reorder") {
+      assert.deepEqual([...a.ids].sort(), [...queue.left].sort());
+      queue.left = a.ids;
+    }
+    if (cmd === "options") Object.assign(queue, a);
+    if (cmd === "eq") {
+      queue.preset = a.value;
+      if (a.bands) queue.custom = a.bands;
     }
     if (cmd === "toggle") state.playing = !state.playing;
     return JSON.stringify({ ...state, queue });
@@ -166,10 +179,48 @@ async function test() {
   await press("Black");
   assert.equal(pref.accent, "Black");
   await press("Ocean");
+  await press("Glass intensity");
+  await press("Vivid");
+  assert.equal(pref.strength, 3);
+  await press("Sound & automation");
+  for (const name of [
+    "Volume normalization",
+    "Skip edge silence",
+    "Bluetooth autoplay",
+    "Fade sleep timer",
+  ])
+    await act(async () =>
+      tree.root
+        .findAllByType("Switch")
+        .find((x) => x.props.accessibilityLabel === name)
+        .props.onValueChange(),
+    );
+  assert(queue.normalize && queue.trim && queue.bluetooth && !queue.gentle);
+  await press("Close");
+  await press("App icon");
+  await press("Midnight");
+  assert.equal(pref.icon, "Midnight");
+  await press("Equalizer");
+  await press("Custom");
+  await press("Raise Bass");
+  assert.equal(queue.custom[0], 1);
+  await press("Close");
+  await press("Listening statistics");
+  await press("Close");
   await press("Library");
   await press("Queue");
   await press("Order remaining songs");
   await press("Artist separation");
+  let prev = songs[0].artist;
+  for (const id of queue.left) {
+    let next = songs[Number(id) - 1].artist;
+    assert.notEqual(next, prev);
+    prev = next;
+  }
+  for (const mode of ["Discovery", "Forgotten songs", "Random"]) {
+    await press("Order remaining songs");
+    await press(mode);
+  }
   await press("Home");
   await press("Search");
   await press("Playlists");
@@ -179,6 +230,19 @@ async function test() {
   await press("Folders");
   await press("Songs");
   await press("Options for Song 2");
+  await press("Audio details");
+  await press("Close");
+  await press("Options for Song 2");
+  await press("Edit song");
+  await act(async () =>
+    tree.root
+      .findAllByType("TextInput")
+      .find((x) => x.props.accessibilityLabel === "title")
+      .props.onChangeText("Test edit"),
+  );
+  await press("Save changes");
+  assert.equal(pref.edits["2"].title, "Test edit");
+  await press("Options for Test edit");
   await press("Like song");
   assert.deepEqual(pref.liked, ["2"]);
   await press("Pause");
@@ -196,6 +260,11 @@ async function test() {
   );
   await press("Lyrics");
   await press("Lyrics");
+  await press("Song options");
+  await press("A–B loop");
+  await press("Set A here");
+  await press("Clear loop");
+  await press("Close");
   await press("Collapse");
   assert.equal(commands.filter((x) => x === "shuffle").length, 1);
   assert(!commands.includes("select"));

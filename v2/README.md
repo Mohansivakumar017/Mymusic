@@ -1,12 +1,25 @@
-# MyMusic 2.1
+# MyMusic 2.2
 
 An offline Android player for music indexed by Android on this device. The React Native and TypeScript UI talks to a Java foreground service. This is a separate Android application from the original player in the repository root. The two versions can coexist. Their private libraries and settings are separate.
 
-## Trying MyMusic Glass
+## Installing 2.2
 
-Install the APK from the ZIP on Android 8 or newer. This test build has its own application ID, `in.mohan.mymusic.glass`, so it can coexist with 2.0.1 even when built with a different test certificate. On the same phone, use Settings → Export library in the previous app, then Settings → Restore library in MyMusic Glass. Check that playlists and likes came across before removing anything. The music files stay on the device. Shuffle history and the current queue stay with the old app.
+Install the APK from the ZIP on Android 8 or newer. This test build has its own application ID, `in.mohan.mymusic.player`, so it can coexist with 2.1.0 even when built with a different test certificate. On the same phone, use Settings → Export library in the previous app, then Settings → Restore library in MyMusic 2.2. Check that playlists and likes came across before removing anything. The music files stay on the device. Shuffle history and the current queue stay with the old app.
 
-Choose one of eight colors under Settings → App color. Dark mode and Liquid Glass each have their own switch. Try scrolling the library behind the player and navigation bar. Glass uses an in-app, downsampled blur of the scrolling content with tinted surfaces and highlights. Devices that cannot draw artwork to a software canvas still show the tinted background. The icons are original music symbols and Lucide icons.
+Choose one of nine colors under Settings → App color. Dark mode and Liquid Glass each have their own switch. Try scrolling the library behind the player and navigation bar. Glass uses an in-app, downsampled blur of the scrolling content with tinted surfaces and highlights. Devices that cannot draw artwork to a software canvas still show the tinted background. The icons are original music symbols and Lucide icons.
+
+Black removes hue from the entire in-app UI, replacing colorful covers with record graphics. The glass preference is preserved but suspended while Black is selected. Change Dark mode to invert the colors. Return to a color to restore covers and glass. The optional Midnight launcher icon is under Settings → App icon. Inter is bundled by the build with its OFL license.
+
+## Navigation
+
+- Home offers recently played, newly added, favorite and most-played tracks. Use Open on Home to change the launch tab.
+- Use the queue icon at the top of Library, the list control inside Now Playing or swipe up on the cover. Drag by the dotted handle or use the up and down buttons.
+- Tap the three dots to edit local labels and cover art, check the audio format, import lyrics, or set an A–B loop on the playing song. Local edits do not write to your original audio. Cover files stay inside this installation.
+- Use Settings → Sound & automation for optional volume reduction, edge silence detection, Bluetooth resume and the sleep timer fade. Bluetooth resume only listens while the service is alive. The decoder samples short windows and estimates loudness. This does not perform a mastering pass or remove quiet sections in the middle. File support depends on the Android decoder.
+- The equalizer stores a custom curve and maps its five ranges onto the available hardware bands.
+- Under Playlists, Discovery sorts by low play count and newer additions. Forgotten songs show least recent playback first. Find duplicates in Settings flags matching titles and rounded lengths for manual review. It never deletes anything.
+- Order remaining songs in Queue applies one-time artist spacing, discovery, forgotten-first or random ordering. These are manual queue edits, so they override the original spacing. The default full separation mode remains unchanged.
+- The home screen widget picker has standard and compact controls. Android launchers may take time to refresh icons or widgets.
 
 ## Listening
 
@@ -30,4 +43,4 @@ bash verify.sh
 
 The script installs the locked packages, type-checks the screens, runs the mock bridge smoke test, bundles the UI, runs the Java queue tests and builds app/build/outputs/apk/release/app-release.apk with the parent Gradle wrapper. Run the script after any JS changes. The JS bundle is generated and intentionally excluded from version control. This is an installable personal test build signed with the builder's local Android test key. For updates, retain the original signing key. A new build machine may generate a different certificate. Never commit signing keys.
 
-The smoke test checks navigation and commands with mocked native components. It cannot verify playback on hardware. For device testing use at least five distinct files, skip from the lock screen, switch collections, try all four appearance combinations, restart the app, and check the next tracks in Queue. With headphones, check unplugging, audio focus, crossfade and long screen-off playback.
+The smoke test checks navigation and commands with mocked native components. It cannot verify playback on hardware. For device testing use at least five distinct files, skip from the lock screen, switch collections, try all four appearance combinations, restart the app, and check the next tracks in Queue. With headphones, check unplugging, audio focus, crossfade and long screen-off playback. The CI artifact uses an ephemeral test certificate. User distributions must be signed with the retained private key outside the repo. Do not install a CI artifact over an independently signed build.

@@ -887,6 +887,12 @@ public final class Playback extends Service {
   }
 
   void finishTrack() {
+    if (loopA >= 0 && loopB > loopA) {
+      deck.seekTo(loopA, MediaPlayer.SEEK_CLOSEST);
+      deck.start();
+      publish();
+      return;
+    }
     if (repeatOne) {
       deck.seekTo(0);
       deck.start();
@@ -957,6 +963,7 @@ public final class Playback extends Service {
           if (deadline > 0 && System.currentTimeMillis() >= deadline) {
             deadline = 0;
             pause();
+            notifyState();
           }
           if (playing && ready) {
             long elapsed = Math.max(0, now - lastTick);
@@ -967,6 +974,7 @@ public final class Playback extends Service {
               if (listener != null) listener.clock(position());
               if (!inFade && (deadline > 0 || normalize)) volume(deck, id, 1);
             }
+            if (loopB > 0 && position() > loopB - 350) nearFade = true;
             if (loopA >= 0 && loopB > loopA && position() >= loopB)
               deck.seekTo(loopA, MediaPlayer.SEEK_CLOSEST);
             if (now - lastSave > 3000) {

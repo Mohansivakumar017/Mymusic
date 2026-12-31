@@ -5,3 +5,7 @@ local.properties
 *.keystore
 *.apk
 app/src/main/assets/index.android.bundle
+*.tgz
+app/src/main/assets/fonts/
+app/src/main/assets/Inter-LICENSE.txt
+*.p12

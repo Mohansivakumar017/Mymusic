@@ -721,6 +721,23 @@ function Progress({ state }: { state: State }) {
     />
   );
 }
+function TimerControl({ until, press }: { until: number; press: () => void }) {
+  const [now, set] = useState(Date.now);
+  useEffect(() => {
+    if (!until) return;
+    set(Date.now());
+    const interval = setInterval(() => set(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, [until]);
+  return (
+    <Item
+      icon={Timer}
+      title="Sleep timer"
+      sub={until > now ? time(until - now) + " remaining" : "Off"}
+      onPress={press}
+    />
+  );
+}
 function TrackLyrics({
   text,
   position,
@@ -1235,7 +1252,7 @@ export default function Library() {
   );
   const [history, origin] = useState(0);
 
-  const [mode, setMode] = useState("All songs");
+  const [mode, setMode] = useState("Current order");
   const [artTint, updateArt] = useState("");
   const [artId, identifyArt] = useState("");
   const [status, setStatus] = useState("Loading"),
@@ -1297,6 +1314,8 @@ export default function Library() {
     call("store", next).catch(() => toast("Unable to save settings"));
   };
   async function send(cmd: string, args: any = {}) {
+    if (["mix", "move", "shuffle", "reset", "select"].includes(cmd))
+      setMode("Current order");
     const stamp = ++index.current;
     try {
       const s = await call(cmd, { ...args, rev: rev.current });
@@ -1935,9 +1954,11 @@ export default function Library() {
               <View
                 style={{
                   marginVertical: 14,
-                  height: 5,
+                  height: 7,
+                  borderWidth: c.mono ? 1 : 0,
+                  borderColor: c.fg,
                   borderRadius: 4,
-                  backgroundColor: c.line,
+                  backgroundColor: c.mono ? c.bg : c.line,
                   overflow: "hidden",
                 }}
               >
@@ -2301,10 +2322,42 @@ export default function Library() {
         typeof p.glass !== "boolean"
       )
         throw Error();
+      // Never let an imported preferences object override a song's identity or file location.
+      const normalized: Prefs = {
+        ...initial,
+        dark: p.dark,
+        glass: p.glass,
+        liked: p.liked,
+        lists: p.lists,
+        sort: p.sort,
+        lyrics: p.lyrics,
+        accent: p.accent || initial.accent,
+        edits: {},
+      };
+      if ([1, 2, 3].includes(p.strength)) normalized.strength = p.strength;
+      for (const key of ["home", "dynamic", "touch"] as const)
+        if (typeof p[key] === "boolean") normalized[key] = p[key];
+      if (p.edits && typeof p.edits === "object") {
+        for (const [id, edit] of Object.entries(p.edits) as [string, any][]) {
+          if (!/^\d+$/.test(id) || !edit) continue;
+          const meta: Partial<Song> = {};
+          for (const key of ["title", "artist", "album"] as const)
+            if (typeof edit[key] === "string")
+              meta[key] = edit[key].slice(0, 150);
+          if (
+            typeof edit.art === "string" &&
+            /^file:\/\/\/data\/(?:user\/\d+|data)\/in\.mohan\.mymusic\.player\/files\/covers\/art\d+\.jpg$/.test(
+              edit.art,
+            )
+          )
+            meta.art = edit.art;
+          normalized.edits[id] = meta;
+        }
+      }
       confirm(
         "Restore library?",
         "Replace your playlists, likes, lyrics and appearance with this backup?",
-        () => save(p),
+        () => save(normalized),
       );
     } catch {
       toast("This file is not a MyMusic backup");
@@ -2362,7 +2415,10 @@ export default function Library() {
                   accessibilityRole="radio"
                   accessibilityState={{ checked: selected }}
                   accessibilityLabel={name}
-                  onPress={() => save({ accent: name })}
+                  onPress={() => {
+                    tap();
+                    save({ accent: name });
+                  }}
                   style={[center, { width: size, height: 46 }]}
                 >
                   <View
@@ -2391,7 +2447,9 @@ export default function Library() {
                       ]}
                     >
                       {c.mono && !selected ? (
-                        <T size={10}>{name[0]}</T>
+                        <T size={9} style={{ fontWeight: "600" }}>
+                          {name.slice(0, 2)}
+                        </T>
                       ) : (
                         selected && (
                           <Check
@@ -2462,16 +2520,7 @@ export default function Library() {
             sub={q.preset}
             onPress={() => show("Equalizer")}
           />
-          <Item
-            icon={Timer}
-            title="Sleep timer"
-            sub={
-              state.timer
-                ? time(state.timer - Date.now()) + " remaining"
-                : "Off"
-            }
-            onPress={() => show("Sleep timer")}
-          />
+          <TimerControl until={state.timer} press={() => show("Sleep timer")} />
         </Panel>
         {smallLabel("Personalization")}
         <Panel>
@@ -3111,10 +3160,7 @@ export default function Library() {
               style={[
                 center,
                 {
-                  elevation: c.mono ? 0 : 9,
                   alignSelf: "center",
-                  borderRadius: 30,
-                  backgroundColor: c.panel,
                 },
               ]}
             >
@@ -3122,6 +3168,9 @@ export default function Library() {
                 testID="large-art"
                 collapsable={false}
                 style={{
+                  elevation: c.mono ? 0 : 8,
+                  borderRadius: 26,
+                  backgroundColor: c.panel,
                   opacity: artwork,
                   transform: [
                     { scale },
@@ -3289,7 +3338,7 @@ export default function Library() {
                   color={c.accent}
                   bg={c.soft}
                   dim={40}
-                  label="Search"
+                  label="Search library"
                   onPress={() => setSearch(true)}
                 />
               )}
