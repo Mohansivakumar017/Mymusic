@@ -29,10 +29,20 @@ def wait_for(description, check, seconds=90):
     raise AssertionError(description)
 
 
+def screen(name):
+    from PIL import Image
+    from io import BytesIO
+    raw = subprocess.check_output(["adb", "exec-out", "screencap", "-p"])
+    Path(name+".png").write_bytes(raw)
+    return Image.open(BytesIO(raw)).convert("RGB")
+
+
 def tap(label):
     def locate():
         # A React Native Pressable can expose its text as an accessibility label.
-        shell("uiautomator", "dump", "/data/local/tmp/mymusic-ui.xml")
+        screen("search-"+label.replace(" ", "-"))
+        shell("rm","-f","/data/local/tmp/mymusic-ui.xml")
+        print(shell("uiautomator", "dump", "/data/local/tmp/mymusic-ui.xml"), flush=True)
         xml = shell("sh", "-c", "'cat /data/local/tmp/mymusic-ui.xml 2>/dev/null || true'")
         if "<hierarchy" not in xml:
             return False
@@ -42,6 +52,12 @@ def tap(label):
                 x, y, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                 shell("input", "tap", str((x+x2)//2), str((y+y2)//2))
                 return True
+        if label=="Shuffle all":
+            for node in root.iter("node"):
+                if node.get("text")=="Scan again":
+                    x, y, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+                    shell("input", "tap", str((x+x2)//2), str((y+y2)//2))
+                    return False
         print([node.get("text") or node.get("content-desc")
                for node in root.iter("node") if node.get("text") or node.get("content-desc")][-30:])
         return False
@@ -69,7 +85,9 @@ with tempfile.TemporaryDirectory() as work:
         adb("push", str(path), dest)
         shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + dest)
 wait_for("Five local tracks indexed", lambda: shell("content", "query", "--uri", "content://media/external/audio/media", "--projection", "title").count("MyMusicSample") >= 5)
+wait_for("Media durations ready", lambda: len(re.findall(r"duration=[1-9]\d+",shell("content", "query", "--uri", "content://media/external/audio/media", "--projection", "duration"))) >= 5)
 shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+time.sleep(4)
 tap("Shuffle all")
 track = wait_for("Playing", playing)
 shell("input", "keyevent", "KEYCODE_HOME")
@@ -87,12 +105,6 @@ print("Session after reopening",playing())
 # Playback changes the progress bar every 600 ms. UIAutomator's idle wait
 # can now return a stale dump. Locate the solid accent button in a fresh
 # screenshot and check the result through Android's own MediaSession.
-from PIL import Image
-from io import BytesIO
-def screen(name):
-    raw = subprocess.check_output(["adb", "exec-out", "screencap", "-p"])
-    Path(name+".png").write_bytes(raw)
-    return Image.open(BytesIO(raw)).convert("RGB")
 img = screen("mini")
 w,h = img.size
 candidates = []
