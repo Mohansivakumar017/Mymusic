@@ -84,6 +84,32 @@ assert len(set(seen[:5])) == 5 and seen[0] == seen[-1]
 shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
 time.sleep(1)
 print("Session after reopening",playing())
-tap("Pause")
+# Playback changes the progress bar every 600 ms. UIAutomator's idle wait
+# can now return a stale dump. Locate the solid accent button in a fresh
+# screenshot and check the result through Android's own MediaSession.
+from PIL import Image
+from io import BytesIO
+def screen(name):
+    raw = subprocess.check_output(["adb", "exec-out", "screencap", "-p"])
+    Path(name+".png").write_bytes(raw)
+    return Image.open(BytesIO(raw)).convert("RGB")
+img = screen("mini")
+w,h = img.size
+candidates = []
+for y in range(int(h*.60),int(h*.94)):
+    xs = [x for x in range(w//2,w) if sum(abs(a-b) for a,b in zip(img.getpixel((x,y)),(193,171,255))) < 20]
+    if len(xs)>w*.036:
+        candidates.append((len(xs), (xs[0]+xs[-1])//2, y))
+assert candidates, "No visible transport button"
+_, x, _ = max(candidates)
+y = candidates[len(candidates)//2][2]
+print("Tapping the mini player's accent button", x, y, w, h)
+shell("input","tap",str(x),str(y))
+time.sleep(1)
+screen("paused")
 wait_for("Pause reflected in Android session", lambda: re.search(r"state=(?:PAUSED|2)", shell("dumpsys", "media_session")), 15)
 print("Player resumed and paused from the mini player")
+
+tap("Now playing "+track)
+time.sleep(1)
+screen("full")
