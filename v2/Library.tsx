@@ -315,6 +315,7 @@ function Cover({
             cx="50"
             cy="50"
             r={r}
+            fill="none"
             stroke="#FEFAFF"
             strokeOpacity={0.17}
             strokeWidth=".6"
@@ -761,7 +762,7 @@ export default function Library() {
       { text: "Continue", onPress: act },
     ]);
   }
-  const bottom = Number(Platform.Version) >= 35 ? 32 : 9;
+  const bottom = Number(Platform.Version) >= 35 ? 56 : 9;
   const top = (StatusBar.currentHeight || 24) + 10;
   const artSize = Math.max(145, Math.min(width - 64, height * 0.405, 480));
   const slide = useRef(new Animated.Value(0)).current;
