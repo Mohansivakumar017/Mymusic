@@ -7,7 +7,7 @@ import wave
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-PACKAGE = "in.mohan.mymusic"
+PACKAGE = "in.mohan.mymusic.glass"
 
 
 def adb(*args):
@@ -80,13 +80,13 @@ with tempfile.TemporaryDirectory() as work:
         path = Path(work) / f"MyMusicSample{i}.wav"
         with wave.open(str(path), "wb") as f:
             f.setparams((1, 2, 16000, 0, "NONE", ""))
-            f.writeframes(bytes(2*16000*90))
+            f.writeframes(bytes(2*16000*35))
         dest = "/sdcard/Music/" + path.name
         adb("push", str(path), dest)
         shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + dest)
 wait_for("Five local tracks indexed", lambda: shell("content", "query", "--uri", "content://media/external/audio/media", "--projection", "title").count("MyMusicSample") >= 5)
 wait_for("Media durations ready", lambda: len(re.findall(r"duration=[1-9]\d+",shell("content", "query", "--uri", "content://media/external/audio/media", "--projection", "duration"))) >= 5)
-shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+shell("am", "start", "-W", "-n", PACKAGE + "/in.mohan.mymusic.MainActivity")
 time.sleep(4)
 tap("Shuffle all")
 track = wait_for("Playing", playing)
@@ -99,7 +99,7 @@ for _ in range(5):
     seen.append(track)
 print("Playback order", seen)
 assert len(set(seen[:5])) == 5 and seen[0] == seen[-1]
-shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+shell("am", "start", "-W", "-n", PACKAGE + "/in.mohan.mymusic.MainActivity")
 time.sleep(1)
 print("Session after reopening",playing())
 # Playback changes the progress bar every 600 ms. UIAutomator's idle wait
@@ -109,7 +109,7 @@ img = screen("mini")
 w,h = img.size
 candidates = []
 for y in range(int(h*.60),int(h*.94)):
-    xs = [x for x in range(w//2,w) if sum(abs(a-b) for a,b in zip(img.getpixel((x,y)),(193,171,255))) < 20]
+    xs = [x for x in range(int(w*.61),int(w*.87)) if sum(abs(a-b) for a,b in zip(img.getpixel((x,y)),(255,100,130))) < 20]
     if len(xs)>w*.036:
         candidates.append((len(xs), (xs[0]+xs[-1])//2, y))
 assert candidates, "No visible transport button"
@@ -125,3 +125,39 @@ print("Player resumed and paused from the mini player")
 tap("Now playing "+track)
 time.sleep(1)
 screen("full")
+tap("Collapse")
+time.sleep(.6)
+tap("Settings")
+tap("Ocean")
+time.sleep(.7)
+on = screen("glass-on")
+tap("Switch glass")
+time.sleep(.7)
+off = screen("glass-off")
+from PIL import ImageChops, ImageStat
+delta = ImageStat.Stat(ImageChops.difference(on, off)).mean
+print("Glass pixel difference", delta)
+assert sum(delta)>15
+tap("Switch glass")
+tap("Switch dark mode")
+time.sleep(.7)
+screen("light")
+tap("Library")
+time.sleep(.7)
+screen("light-library")
+tap("Settings")
+time.sleep(.6)
+shell("input","swipe",str(w//2),str(int(h*.69)),str(w//2),str(int(h*.34)),"500")
+time.sleep(.7)
+tap("Transitions")
+tap("Crossfade · 2 seconds")
+time.sleep(.8)
+shell("input","keyevent","KEYCODE_MEDIA_PLAY")
+wait_for("Resumed with crossfade", playing)
+for _ in range(4):
+    shell("input","keyevent","KEYCODE_MEDIA_NEXT")
+    track=wait_for("Next with crossfade",lambda:playing(track),15)
+assert track==seen[4]
+first=wait_for("Natural transition across round",lambda:playing(track),45)
+assert first==seen[0]
+print("Playback order after natural round transition",track,first)

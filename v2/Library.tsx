@@ -30,10 +30,12 @@ import {
   Animated,
   useWindowDimensions,
   UIManager,
+  requireNativeComponent,
 } from "react-native";
 import Svg, {
   Defs,
   LinearGradient,
+  RadialGradient,
   Stop,
   Rect,
   Circle,
@@ -46,12 +48,8 @@ import {
   Music2,
   ListMusic,
   ListEnd,
-  Settings2,
+  Settings as Settings2,
   Ellipsis,
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
   Shuffle,
   ArrowDownWideNarrow,
   ChevronDown,
@@ -70,7 +68,6 @@ import {
   SlidersVertical,
   RefreshCw,
   MicVocal,
-  LibraryBig,
   Clock3,
   ChartNoAxesColumn,
   FileText,
@@ -97,6 +94,7 @@ type List = { key: string; name: string; ids: string[] };
 type Prefs = {
   dark: boolean;
   glass: boolean;
+  accent: string;
   liked: string[];
   lists: List[];
   sort: string;
@@ -129,6 +127,7 @@ type State = {
 const initial: Prefs = {
   dark: true,
   glass: true,
+  accent: "Rose",
   liked: [],
   lists: [],
   sort: "Title",
@@ -169,20 +168,109 @@ const row = { flexDirection: "row", alignItems: "center" } as const;
 const center = { alignItems: "center", justifyContent: "center" } as const;
 const fill = StyleSheet.absoluteFillObject;
 const bold = { fontWeight: "700", letterSpacing: -0.5 } as const;
-const palette = (dark: boolean, glass: boolean) => ({
-  dark,
-  glass,
-  bg: dark ? "#101016" : "#F6F5FC",
-  fg: dark ? "#FAF9FF" : "#201D32",
-  sub: dark ? "#B3B0C2" : "#66617A",
-  line: dark ? "#FFFFFF1F" : "#28195818",
-  accent: dark ? "#C1ABFF" : "#6540C2",
-  ink: dark ? "#241244" : "white",
-  panel: dark ? "#22212D" : "#FFFFFF",
-  soft: dark ? "#312B43" : "#EAE3FF",
-  high: dark ? "#FFC39C" : "#9F420D",
-});
+const tints = [
+  // Name, dark and light action colors, two ambient hues.
+  ["Rose", "#FF6482", "#C6164B", "#FF2157", "#964DFF"],
+  ["Tangerine", "#FFA054", "#B94405", "#FF6900", "#FE3C65"],
+  ["Honey", "#FFD153", "#956000", "#FFB112", "#FF623E"],
+  ["Mint", "#53E4B2", "#007C59", "#00D796", "#00A6DB"],
+  ["Lagoon", "#50DBF5", "#00728E", "#00C0EA", "#0073FF"],
+  ["Ocean", "#65ABFF", "#005CD3", "#177BFF", "#6658FF"],
+  ["Iris", "#BC9AFF", "#7034D3", "#9952FF", "#578BFF"],
+  ["Orchid", "#FF89DA", "#B41885", "#F833C6", "#7C4AFF"],
+];
+const palette = (dark: boolean, glass: boolean, name = "Rose") => {
+  const [tint, night, day, glow, echo] =
+    tints.find((a) => a[0] === name) || tints[0];
+  const accent = dark ? night : day;
+  return {
+    dark,
+    glass,
+    tint,
+    accent,
+    glow,
+    echo,
+    bg: dark ? "#09090D" : "#F2F2F7",
+    fg: dark ? "#FFFFFF" : "#131319",
+    sub: dark ? "#C2BEC9" : "#575762",
+    line: dark ? "#FFFFFF22" : "#2420351C",
+    ink: dark ? "#140D18" : "#FFFFFF",
+    panel: dark ? "#1C1C20" : "#FFFFFF",
+    soft: accent + (dark ? "29" : "17"),
+    high: dark ? "#FFC39C" : "#9F420D",
+  };
+};
 const Colors = createContext(palette(true, true));
+const MusicFrost = requireNativeComponent<any>("MusicFrost");
+function Atmosphere() {
+  const c = useContext(Colors);
+  if (!c.glass) return null;
+  return (
+    <View style={fill} pointerEvents="none">
+      <Svg
+        width="100%"
+        height="100%"
+        viewBox="0 0 400 850"
+        preserveAspectRatio="none"
+      >
+        {[
+          [350, 110, 330, c.glow],
+          [22, 385, 310, c.echo],
+          [390, 795, 295, c.glow],
+        ].map(([x, y, r, hue], i) => (
+          <React.Fragment key={i}>
+            <Defs>
+              <RadialGradient
+                id={"light" + i}
+                cx="50%"
+                cy="50%"
+                rx="50%"
+                ry="50%"
+              >
+                <Stop
+                  offset="0"
+                  stopColor={String(hue)}
+                  stopOpacity={i === 1 ? 0.34 : 0.49}
+                />
+                <Stop offset="1" stopColor={String(hue)} stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Circle cx={x} cy={y} r={r} fill={"url(#light" + i + ")"} />
+          </React.Fragment>
+        ))}
+      </Svg>
+      <Gradient
+        vertical
+        colors={[c.bg + "48", c.bg + "1C", c.bg + "A0", c.bg + "39"]}
+      />
+    </View>
+  );
+}
+// Rounded, filled music symbols drawn in a shared 24-point grid.
+function glyph(d: string) {
+  return function Symbol({ size = 24, color }: any) {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24">
+        <Path fill={color} d={d} />
+      </Svg>
+    );
+  };
+}
+const LibraryBig = glyph(
+  "M7.5 6Q7.5 4.6 9 4.3L20 2Q22 1.6 22 3.4V16C22 20.6 14 21.5 14 17.5Q14 14.8 19.7 14.1V7.6L9.8 9.6V18.4C9.8 23 1.8 24 1.8 19.9Q1.8 17.3 7.5 16.6Z",
+);
+const Play = glyph(
+  "M5 4.4Q5 1.8 7.6 3L21 10.5Q23.5 12 21 13.5L7.6 21Q5 22.2 5 19.6Z",
+);
+const Pause = glyph(
+  "M4 5Q4 3 6 3H8Q10 3 10 5V19Q10 21 8 21H6Q4 21 4 19ZM14 5Q14 3 16 3H18Q20 3 20 5V19Q20 21 18 21H16Q14 21 14 19Z",
+);
+const SkipForward = glyph(
+  "M1 6Q1 4 3 5.3L11.5 11V6Q11.5 4 13.5 5.3L22.5 11Q24 12 22.5 13L13.5 18.7Q11.5 20 11.5 18V13L3 18.7Q1 20 1 18Z",
+);
+const SkipBack = glyph(
+  "M23 6Q23 4 21 5.3L12.5 11V6Q12.5 4 10.5 5.3L1.5 11Q0 12 1.5 13L10.5 18.7Q12.5 20 12.5 18V13L21 18.7Q23 20 23 18Z",
+);
 function T({ children, size = 15, muted = false, style, lines = 1 }: any) {
   const c = useContext(Colors);
   return (
@@ -339,47 +427,74 @@ function Cover({
     </View>
   );
 }
-function Panel({ children, style, song }: any) {
+function Panel({ children, style, song, sceneKey }: any) {
   const c = useContext(Colors);
   return (
     <View
       style={[
         {
-          borderRadius: 24,
+          borderRadius: c.glass ? 26 : 18,
           overflow: "hidden",
-          backgroundColor: c.panel,
-          borderColor: c.line,
+          backgroundColor: c.glass
+            ? c.dark
+              ? "#16131F7A"
+              : "#FFFFFF8A"
+            : c.panel,
           borderWidth: 1,
+          borderColor: c.glass
+            ? c.dark
+              ? "#FFFFFF36"
+              : "#FFFFFFCA"
+            : "transparent",
+          borderTopColor: c.glass
+            ? c.dark
+              ? "#FFFFFF79"
+              : "#FFFFFF"
+            : "transparent",
         },
         style,
       ]}
     >
       {c.glass && (
         <View pointerEvents="none" style={fill}>
-          {song && (
+          {sceneKey ? (
+            <MusicFrost style={fill} sceneKey={sceneKey} />
+          ) : song?.art ? (
             <Image
               source={{ uri: song.art }}
-              style={[fill, { opacity: 0.28 }]}
-              blurRadius={28}
+              style={[fill, { opacity: c.dark ? 0.18 : 0.12 }]}
+              blurRadius={34}
+            />
+          ) : null}
+          {sceneKey && (
+            <View
+              style={[
+                fill,
+                { backgroundColor: c.dark ? "#14131DC2" : "#FFFFFFBE" },
+              ]}
             />
           )}
           <Gradient
             colors={
               c.dark
-                ? ["#C7BAFF27", "#8870E20D", "#FFA1C218"]
-                : ["#FFFFFFEE", "#DDCEFF66", "#FFFFFF9A"]
+                ? ["#FFFFFF25", "#FFFFFF08", c.echo + "0C", "#FFFFFF1F"]
+                : ["#FFFFFFD2", "#FFFFFF3F", c.glow + "09", "#FFFFFF99"]
             }
           />
           <View
             style={{
               position: "absolute",
+              left: 16,
+              right: 16,
               top: 0,
-              left: 15,
-              right: 15,
               height: 1,
-              backgroundColor: c.dark ? "#FFFFFF44" : "#FFFFFF",
+              opacity: 0.72,
             }}
-          />
+          >
+            <Gradient
+              colors={["#FFFFFF00", "#FFFFFFAD", "#FFFFFF07", "#FFFFFF50"]}
+            />
+          </View>
         </View>
       )}
       {children}
@@ -414,6 +529,8 @@ function Item({ icon: I, title, sub, onPress, end, danger = false }: any) {
   return (
     <Pressable
       onPress={onPress}
+      accessibilityLabel={onPress ? title : undefined}
+      accessible={!!onPress}
       disabled={!onPress}
       style={({ pressed }) => [
         row,
@@ -426,7 +543,31 @@ function Item({ icon: I, title, sub, onPress, end, danger = false }: any) {
         },
       ]}
     >
-      {I && <I color={danger ? "#ED6582" : c.accent} size={21} />}
+      {I && (
+        <View
+          style={[
+            center,
+            {
+              width: 31,
+              height: 31,
+              borderRadius: 9,
+              backgroundColor: danger
+                ? "#FF453A"
+                : (
+                    {
+                      "Dark mode": "#5350BE",
+                      "Liquid Glass": "#089FC5",
+                      Equalizer: "#FA823C",
+                      Transitions: "#3478F6",
+                      "Full separation": "#25A96F",
+                    } as Record<string, string>
+                  )[title] || c.glow,
+            },
+          ]}
+        >
+          <I color="white" size={19} strokeWidth={2.2} />
+        </View>
+      )}
       <View style={{ flex: 1, gap: 4 }}>
         <T style={{ fontWeight: "600", color: danger ? "#ED6582" : c.fg }}>
           {title}
@@ -565,8 +706,8 @@ export default function Library() {
     applied = useRef(0),
     active = useRef(true);
   const c = useMemo(
-    () => palette(prefs.dark, prefs.glass),
-    [prefs.dark, prefs.glass],
+    () => palette(prefs.dark, prefs.glass, prefs.accent),
+    [prefs.dark, prefs.glass, prefs.accent],
   );
   const q = state.queue;
   const visible = useMemo(
@@ -657,7 +798,7 @@ export default function Library() {
   }
   function back() {
     if (sheet) show("");
-    else if (full) expand(false);
+    else if (full) collapse();
     else if (search) {
       setSearch(false);
       query("");
@@ -766,19 +907,46 @@ export default function Library() {
   const top = (StatusBar.currentHeight || 24) + 10;
   const artSize = Math.max(145, Math.min(width - 64, height * 0.405, 480));
   const slide = useRef(new Animated.Value(0)).current;
+  const scene = useRef(new Animated.Value(1)).current;
+  const artwork = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    scene.setValue(0);
+    Animated.timing(scene, {
+      toValue: 1,
+      duration: 205,
+      useNativeDriver: true,
+    }).start();
+  }, [page, tab, detail, scene]);
+  useEffect(() => {
+    artwork.setValue(0);
+    Animated.timing(artwork, {
+      toValue: 1,
+      duration: 260,
+      useNativeDriver: true,
+    }).start();
+  }, [state.id, artwork]);
+  function collapse() {
+    Animated.timing(slide, {
+      toValue: height,
+      duration: 235,
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) expand(false);
+    });
+  }
   const pan = useMemo(
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 14 || g.dy > 14,
         onPanResponderMove: (_, g) => slide.setValue(Math.max(0, g.dy)),
         onPanResponderRelease: (_, g) => {
-          if (g.dy > 90) expand(false);
+          if (g.dy > 90 || (g.dy > 24 && g.vy > 1.1)) return collapse();
           else if (Math.abs(g.dx) > 60) send(g.dx < 0 ? "next" : "prev");
           Animated.spring(slide, { toValue: 0, useNativeDriver: true }).start();
         },
         onPanResponderTerminate: () => slide.setValue(0),
       }),
-    [],
+    [height],
   );
   const playButton = (dim = 46) => (
     <Btn
@@ -889,6 +1057,7 @@ export default function Library() {
       <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
+          paddingBottom: dockHeight,
           ...center,
           paddingHorizontal: 18,
         }}
@@ -901,7 +1070,7 @@ export default function Library() {
             justifyContent: "center",
           }}
         >
-          <Gradient colors={["#5534AE", "#352773", "#1C1B37"]} />
+          <Gradient colors={[c.glow, c.echo, "#1C1B37"]} />
           <View
             style={{
               ...fill,
@@ -913,11 +1082,11 @@ export default function Library() {
           >
             <Cover size={178} radius={90} />
           </View>
-          <AudioLines size={34} color="#E0CEFF" />
+          <AudioLines size={34} color="#FFFFFF" />
           <T size={28} style={{ ...bold, color: "white", marginTop: 10 }}>
             MyMusic
           </T>
-          <T style={{ color: "#E1D8FA", marginTop: 5 }}>On this device</T>
+          <T style={{ color: "#FFFFFF", marginTop: 5 }}>On this device</T>
         </Panel>
         <Blank
           icon={Headphones}
@@ -959,56 +1128,88 @@ export default function Library() {
     return (
       <>
         {page === 0 && !detail && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 7, paddingVertical: 12 }}
+          <View
+            style={[
+              row,
+              {
+                borderRadius: 15,
+                padding: 4,
+                marginTop: 7,
+                marginBottom: 9,
+                backgroundColor: c.dark ? "#FFFFFF18" : "#22223212",
+              },
+            ]}
           >
             {tabs.map((v, i) => (
               <Pressable
                 key={v}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: i === tab }}
                 onPress={() => setTab(i)}
-                style={{
-                  borderRadius: 22,
-                  backgroundColor: i === tab ? c.fg : c.panel,
-                  paddingHorizontal: 16,
-                  paddingVertical: 10,
-                }}
+                style={[
+                  center,
+                  {
+                    flex: 1,
+                    height: 34,
+                    borderRadius: 12,
+                    backgroundColor:
+                      i === tab
+                        ? c.dark
+                          ? "#FFFFFF32"
+                          : "#FFFFFF"
+                        : "transparent",
+                  },
+                ]}
               >
                 <T
-                  size={14}
-                  style={{ fontWeight: "600", color: i === tab ? c.bg : c.sub }}
+                  size={13}
+                  style={{
+                    fontWeight: i === tab ? "700" : "500",
+                    color: i === tab ? c.fg : c.sub,
+                  }}
                 >
                   {v}
                 </T>
               </Pressable>
             ))}
-          </ScrollView>
+          </View>
         )}
         {page === 0 && !detail && !term && !!visible.length && (
           <Panel style={{ marginVertical: 8 }} song={current}>
-            <View
-              style={{
-                position: "absolute",
-                right: -48,
-                top: -15,
-                transform: [{ rotate: "17deg" }],
-              }}
-            >
-              <Cover song={current || visible[0]} size={190} radius={100} />
-            </View>
             <Gradient
-              colors={
-                c.dark
-                  ? ["#332855F8", "#3F2B7295", "#251A5900"]
-                  : ["#E3D9FFF8", "#E3D9FF88", "#E3D9FF00"]
-              }
+              colors={[
+                c.glow + (c.glass ? "10" : "0F"),
+                c.glow + "28",
+                c.echo + "36",
+              ]}
             />
+            {[2, 1, 0].map((i) => (
+              <View
+                key={i}
+                style={{
+                  position: "absolute",
+                  right: Math.max(12, width * 0.058) - i * 12,
+                  top: 24 - i * 4,
+                  transform: [{ rotate: i * 12 - 7 + "deg" }],
+                  elevation: 5 + i,
+                  backgroundColor: c.panel,
+                  borderRadius: 17,
+                }}
+              >
+                <Cover
+                  song={
+                    i === 0 && current ? current : visible[i % visible.length]
+                  }
+                  size={Math.min(111, width * 0.27)}
+                  radius={17}
+                />
+              </View>
+            ))}
             <View style={{ padding: 18, alignItems: "flex-start", gap: 8 }}>
               <T
                 size={12}
                 style={{
-                  color: c.dark ? "#E1D4FF" : c.accent,
+                  color: c.sub,
                   letterSpacing: 1.4,
                   fontWeight: "700",
                 }}
@@ -1137,7 +1338,10 @@ export default function Library() {
   function playlists() {
     return (
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 24 }}
+        contentContainerStyle={{
+          paddingHorizontal: 18,
+          paddingBottom: dockHeight + 12,
+        }}
       >
         {smallLabel("Your collection")}
         <Panel song={current}>
@@ -1217,12 +1421,13 @@ export default function Library() {
       </ScrollView>
     );
   }
-  const switcher = (value: boolean, onChange: () => void) => (
+  const switcher = (value: boolean, onChange: () => void, label?: string) => (
     <Switch
       value={value}
       onValueChange={onChange}
-      thumbColor={value ? c.accent : c.sub}
-      trackColor={{ false: c.line, true: c.dark ? "#61518E" : "#CEC0FF" }}
+      accessibilityLabel={label}
+      thumbColor="#FFFFFF"
+      trackColor={{ false: c.line, true: c.accent }}
     />
   );
   async function restore() {
@@ -1249,6 +1454,8 @@ export default function Library() {
         typeof p.lyrics !== "object" ||
         !Object.values(p.lyrics).every((x) => typeof x === "string") ||
         typeof p.dark !== "boolean" ||
+        (p.accent !== undefined &&
+          !tints.some(([name]) => name === p.accent)) ||
         typeof p.glass !== "boolean"
       )
         throw Error();
@@ -1264,21 +1471,91 @@ export default function Library() {
   function settings() {
     return (
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 32 }}
+        contentContainerStyle={{
+          paddingHorizontal: 18,
+          paddingBottom: dockHeight + 12,
+        }}
       >
         {smallLabel("Appearance")}
         <Panel song={current}>
           <Item
             icon={prefs.dark ? Moon : Sun}
             title="Dark mode"
-            end={switcher(prefs.dark, () => save({ dark: !prefs.dark }))}
+            end={switcher(
+              prefs.dark,
+              () => save({ dark: !prefs.dark }),
+              "Switch dark mode",
+            )}
           />
           <Item
             icon={Blend}
             title="Liquid Glass"
-            sub="Translucent surfaces and soft reflections"
-            end={switcher(prefs.glass, () => save({ glass: !prefs.glass }))}
+            sub="Blur, tinted light and floating controls"
+            end={switcher(
+              prefs.glass,
+              () => save({ glass: !prefs.glass }),
+              "Switch glass",
+            )}
           />
+        </Panel>
+        {smallLabel("App color")}
+        <Panel style={{ padding: 12 }}>
+          <View style={[row, { justifyContent: "space-between" }]}>
+            {tints.map(([name, night, day]) => {
+              const selected = name === c.tint;
+              const size = Math.min(38, Math.floor((width - 66) / 8));
+              return (
+                <Pressable
+                  key={name}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected }}
+                  accessibilityLabel={name}
+                  onPress={() => save({ accent: name })}
+                  style={[center, { width: size, height: 46 }]}
+                >
+                  <View
+                    style={[
+                      center,
+                      {
+                        width: size,
+                        height: size,
+                        borderRadius: size / 2,
+                        borderColor: selected ? c.accent : "transparent",
+                        borderWidth: 2,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        center,
+                        {
+                          width: size - 9,
+                          height: size - 9,
+                          borderRadius: size,
+                          backgroundColor: c.dark ? night : day,
+                        },
+                      ]}
+                    >
+                      {selected && (
+                        <Check color={c.ink} size={16} strokeWidth={3.2} />
+                      )}
+                    </View>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+          <T
+            size={13}
+            style={{
+              textAlign: "center",
+              color: c.accent,
+              fontWeight: "600",
+              marginTop: 4,
+            }}
+          >
+            {c.tint}
+          </T>
         </Panel>
         {smallLabel("Playback")}
         <Panel song={current}>
@@ -1383,7 +1660,7 @@ export default function Library() {
           />
         </Panel>
         <T muted size={12} style={{ textAlign: "center", paddingTop: 22 }}>
-          MyMusic 2.0 · Offline
+          MyMusic 2.1.0 · Offline
         </T>
       </ScrollView>
     );
@@ -1599,21 +1876,13 @@ export default function Library() {
           { backgroundColor: c.bg, transform: [{ translateY: slide }] },
         ]}
       >
+        <Atmosphere />
         {c.glass && (
-          <>
-            <Image
-              style={[fill, { opacity: 0.44 }]}
-              source={{ uri: s.art }}
-              blurRadius={40}
-            />
-            <Gradient
-              colors={
-                c.dark
-                  ? ["#6846AA66", "#33264D66", "#101016FF"]
-                  : ["#D3C2FF7A", "#FFDBE377", "#F6F5FCFF"]
-              }
-            />
-          </>
+          <Image
+            style={[fill, { opacity: c.dark ? 0.25 : 0.18 }]}
+            source={{ uri: s.art }}
+            blurRadius={46}
+          />
         )}
         <ScrollView
           contentContainerStyle={{
@@ -1629,11 +1898,7 @@ export default function Library() {
             style={[row, { justifyContent: "space-between" }]}
             {...pan.panHandlers}
           >
-            <Btn
-              icon={ChevronDown}
-              label="Collapse"
-              onPress={() => expand(false)}
-            />
+            <Btn icon={ChevronDown} label="Collapse" onPress={collapse} />
             <View style={[center, { flex: 1, gap: 5 }]}>
               <T
                 size={11}
@@ -1698,7 +1963,21 @@ export default function Library() {
               ]}
               {...pan.panHandlers}
             >
-              <Cover song={s} size={artSize} radius={30} />
+              <Animated.View
+                style={{
+                  opacity: artwork,
+                  transform: [
+                    {
+                      scale: artwork.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.94, 1],
+                      }),
+                    },
+                  ],
+                }}
+              >
+                <Cover song={s} size={artSize} radius={26} />
+              </Animated.View>
             </View>
           )}
           <View>
@@ -1785,6 +2064,19 @@ export default function Library() {
       </Animated.View>
     );
   }
+  const dockHeight =
+    bottom + 89 + (current && songs.length && status === "Ready" ? 76 : 0);
+  const sceneKey = [
+    page,
+    tab,
+    detail,
+    c.dark,
+    c.tint,
+    state.id,
+    status,
+    visible.length,
+    term,
+  ].join("/");
   const noAccess = status !== "Ready" || !songs.length;
   return (
     <Colors.Provider value={c}>
@@ -1794,18 +2086,7 @@ export default function Library() {
           backgroundColor="transparent"
           barStyle={prefs.dark ? "light-content" : "dark-content"}
         />
-        {c.glass && (
-          <View pointerEvents="none" style={{ ...fill, height: height * 0.52 }}>
-            <Gradient
-              vertical
-              colors={
-                prefs.dark
-                  ? ["#302547A9", "#10101600"]
-                  : ["#E6DDFFEE", "#F6F5FC00"]
-              }
-            />
-          </View>
-        )}
+        <Atmosphere />
         <View
           style={[
             row,
@@ -1837,14 +2118,17 @@ export default function Library() {
               {detail ? (
                 <Btn label="Back" icon={ChevronLeft} onPress={back} dim={32} />
               ) : page === 0 ? (
-                <AudioLines size={29} strokeWidth={2.5} color={c.accent} />
+                <LibraryBig size={32} color={c.accent} />
               ) : null}
-              <T style={[titleStyle, { flex: 1, fontSize: detail ? 23 : 29 }]}>
+              <T style={[titleStyle, { flex: 1, fontSize: detail ? 23 : 33 }]}>
                 {detail ? name : page === 0 ? "MyMusic" : sections[page]}
               </T>
               {(page === 0 || detail) && !noAccess && (
                 <Btn
                   icon={Search}
+                  color={c.accent}
+                  bg={c.soft}
+                  dim={40}
                   label="Search"
                   onPress={() => setSearch(true)}
                 />
@@ -1854,14 +2138,30 @@ export default function Library() {
                   icon={Settings2}
                   label="Settings"
                   onPress={() => navigate(3)}
-                  bg={c.panel}
+                  bg={c.soft}
+                  color={c.accent}
                   dim={40}
                 />
               )}
             </>
           )}
         </View>
-        <View style={{ flex: 1 }}>
+        <Animated.View
+          testID="music-scene"
+          collapsable={false}
+          style={{
+            flex: 1,
+            opacity: scene,
+            transform: [
+              {
+                translateY: scene.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [9, 0],
+                }),
+              },
+            ],
+          }}
+        >
           {page === 3 ? (
             settings()
           ) : noAccess ? (
@@ -1874,7 +2174,7 @@ export default function Library() {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{
                 paddingHorizontal: 18,
-                paddingBottom: 20,
+                paddingBottom: dockHeight + 12,
               }}
               data={(page === 0 && tab && !detail ? groups : filtered) as any[]}
               keyExtractor={(item) => item.id || item.name}
@@ -1924,86 +2224,126 @@ export default function Library() {
               }
             />
           )}
-        </View>
-        {current && !noAccess && (
-          <Panel
-            song={current}
-            style={{ marginHorizontal: 12, borderRadius: 22 }}
-          >
-            <View style={[row, { padding: 9, gap: 10 }]}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={"Now playing " + current.title}
-                style={[row, { flex: 1, gap: 10 }]}
-                onPress={() => {
-                  lyrics(false);
-                  slide.setValue(height * 0.74);
-                  expand(true);
-                  Animated.spring(slide, {
-                    toValue: 0,
-                    useNativeDriver: true,
-                    stiffness: 225,
-                    damping: 29,
-                    mass: 1,
-                  }).start();
-                }}
-              >
-                <Cover song={current} size={46} radius={13} />
-                <View style={{ flex: 1, gap: 4 }}>
-                  <T style={{ fontWeight: "700" }}>{current.title}</T>
-                  <T muted size={13}>
-                    {current.artist}
-                  </T>
-                </View>
-              </Pressable>
-              {playButton(40)}
-              <Btn
-                icon={SkipForward}
-                solid
-                label="Next song"
-                dim={37}
-                size={21}
-                onPress={() => send("next")}
-              />
-            </View>
-            <View
-              style={{
-                backgroundColor: c.accent,
-                height: 3,
-                width: (Math.min(
-                  100,
-                  (state.position * 100) / Math.max(1, state.duration),
-                ) + "%") as any,
-              }}
+        </Animated.View>
+        <View
+          pointerEvents="box-none"
+          style={{
+            position: "absolute",
+            bottom: 0,
+            left: 0,
+            right: 0,
+            paddingBottom: bottom,
+          }}
+        >
+          <View style={[fill, { top: -22 }]} pointerEvents="none">
+            <Gradient
+              vertical
+              colors={[c.bg + "00", c.bg + "36", c.bg + "DC"]}
             />
-          </Panel>
-        )}
-        <View style={[row, { paddingBottom: bottom, paddingTop: 5 }]}>
-          {sections.map((label, i) => {
-            const I = [LibraryBig, ListMusic, ListEnd, Settings2][i],
-              color = i === page ? c.accent : c.sub;
-            return (
-              <Pressable
-                key={label}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: page === i }}
-                onPress={() => navigate(i)}
-                style={[center, { gap: 5, flex: 1, height: 59 }]}
-              >
-                <I
-                  color={color}
-                  size={22}
-                  strokeWidth={page === i ? 2.4 : 1.8}
-                />
-                <T
-                  size={12}
-                  style={{ color, fontWeight: page === i ? "700" : "500" }}
+          </View>
+          {current && !noAccess && (
+            <Panel
+              song={current}
+              sceneKey={sceneKey}
+              style={{ marginHorizontal: 12, borderRadius: c.glass ? 26 : 17 }}
+            >
+              <View style={[row, { padding: 9, gap: 10 }]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={"Now playing " + current.title}
+                  style={[row, { flex: 1, gap: 10 }]}
+                  onPress={() => {
+                    lyrics(false);
+                    slide.setValue(height);
+                    expand(true);
+                    Animated.spring(slide, {
+                      toValue: 0,
+                      useNativeDriver: true,
+                      stiffness: 225,
+                      damping: 31,
+                      mass: 1,
+                    }).start();
+                  }}
                 >
-                  {label}
-                </T>
-              </Pressable>
-            );
-          })}
+                  <Cover song={current} size={46} radius={13} />
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <T style={{ fontWeight: "700" }}>{current.title}</T>
+                    <T muted size={13}>
+                      {current.artist}
+                    </T>
+                  </View>
+                </Pressable>
+                {playButton(40)}
+                <Btn
+                  icon={SkipForward}
+                  solid
+                  label="Next song"
+                  dim={37}
+                  size={21}
+                  onPress={() => send("next")}
+                />
+              </View>
+              <View
+                style={{
+                  backgroundColor: c.accent,
+                  height: 3,
+                  width: (Math.min(
+                    100,
+                    (state.position * 100) / Math.max(1, state.duration),
+                  ) + "%") as any,
+                }}
+              />
+            </Panel>
+          )}
+          <Panel
+            sceneKey={sceneKey}
+            style={[
+              row,
+              {
+                marginHorizontal: c.glass ? 12 : 0,
+                marginTop: 7,
+                borderRadius: c.glass ? 38 : 0,
+                padding: 5,
+              },
+            ]}
+          >
+            {sections.map((label, i) => {
+              const I = [LibraryBig, ListMusic, ListEnd, Settings2][i],
+                color = i === page ? c.accent : c.sub;
+              return (
+                <Pressable
+                  key={label}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: page === i }}
+                  onPress={() => navigate(i)}
+                  accessibilityLabel={label}
+                  style={[
+                    center,
+                    {
+                      gap: 3,
+                      flex: 1,
+                      height: 55,
+                      borderRadius: 28,
+                      backgroundColor:
+                        i === page && c.glass ? c.soft : "transparent",
+                    },
+                  ]}
+                >
+                  <I
+                    color={color}
+                    size={22}
+                    strokeWidth={page === i ? 2.4 : 1.8}
+                  />
+                  <T
+                    size={12}
+                    style={{ color, fontWeight: page === i ? "700" : "500" }}
+                  >
+                    {label}
+                  </T>
+                </Pressable>
+              );
+            })}
+          </Panel>
         </View>
         {full && current && player(current)}
         <Modal
@@ -2028,6 +2368,7 @@ export default function Library() {
             <Panel
               song={current}
               style={{
+                backgroundColor: c.panel,
                 borderBottomLeftRadius: 0,
                 borderBottomRightRadius: 0,
                 padding: 12,

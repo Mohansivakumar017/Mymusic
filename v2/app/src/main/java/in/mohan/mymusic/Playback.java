@@ -207,7 +207,7 @@ public final class Playback extends Service {
       Widget.render(this, "MyMusic", false);
     }
     if (!id.isEmpty() && art == null) readArt();
-    if (following == null || q.left.isEmpty() || !q.left.get(0).equals(nextId)) plan();
+    if (following == null || !nextId.equals(q.peek())) plan();
     save();
   }
 
@@ -362,7 +362,7 @@ public final class Playback extends Service {
         source = a.optString("name", "All songs");
         q.reconcile(ids);
         if (cmd.equals("shuffle")) {
-          repeatOne=false;
+          repeatOne = false;
           q.mix();
           plan();
           if (!playing || !ids.contains(id)) advance();
@@ -425,6 +425,7 @@ public final class Playback extends Service {
         break;
       case "strict":
         q.strict = !q.strict;
+        if (q.left.isEmpty()) plan();
         save();
         break;
       case "timer":
@@ -465,6 +466,10 @@ public final class Playback extends Service {
   }
 
   void advance() {
+    if (playing && ready && !repeatOne && followingReady && nextId.equals(q.peek())) {
+      finishTrack();
+      return;
+    }
     String song = q.take();
     if (song == null) {
       pause();
@@ -685,9 +690,9 @@ public final class Playback extends Service {
 
   void plan() {
     clearNext();
-    if (!ready || repeatOne || q.left.isEmpty()) return;
+    if (!ready || repeatOne || q.peek() == null) return;
     try {
-      nextId = q.left.get(0);
+      nextId = q.peek();
       following = create(nextId);
       following.setOnPreparedListener(
           p -> {
@@ -713,7 +718,7 @@ public final class Playback extends Service {
       publish();
       return;
     }
-    if (!followingReady || q.left.isEmpty() || !nextId.equals(q.left.get(0))) {
+    if (!followingReady || !nextId.equals(q.peek())) {
       advance();
       return;
     }
@@ -765,6 +770,7 @@ public final class Playback extends Service {
         long lastSave = 0;
 
         public void run() {
+          boolean nearFade = false;
           long now = SystemClock.elapsedRealtime();
           if (deadline > 0 && System.currentTimeMillis() >= deadline) {
             deadline = 0;
@@ -781,10 +787,14 @@ public final class Playback extends Service {
                   Math.min(
                       fadeSeconds * 1000, Math.min(duration() / 3, following.getDuration() / 3));
               int remaining = duration() - position();
+              nearFade = length > 0 && remaining < length + 350;
               if (length > 0 && remaining <= length) {
                 float v = Math.min(1, Math.max(0, 1 - remaining / (float) length));
-                following.setVolume(v, v);
-                deck.setVolume(1 - v, 1 - v);
+                // Equal power keeps the midpoint from dipping on unrelated tracks.
+                float incoming = (float) Math.sin(v * Math.PI * 0.5);
+                float outgoing = (float) Math.cos(v * Math.PI * 0.5);
+                following.setVolume(incoming, incoming);
+                deck.setVolume(outgoing, outgoing);
                 if (!inFade) {
                   following.start();
                   inFade = true;
@@ -793,7 +803,7 @@ public final class Playback extends Service {
             }
           }
           lastTick = now;
-          ui.postDelayed(this, inFade ? 50 : playing ? 250 : 1000);
+          ui.postDelayed(this, inFade || nearFade ? 20 : playing ? 250 : 1000);
         }
       };
 

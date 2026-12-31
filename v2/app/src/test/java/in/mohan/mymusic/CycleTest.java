@@ -6,6 +6,28 @@ import java.util.*;
 import org.junit.Test;
 
 public class CycleTest {
+  @Test
+  public void preloadIsStableAndDoesNotConsumeTheQueue() {
+    for (boolean strict : new boolean[] {false, true}) {
+      Cycle c = new Cycle(new Random(501));
+      c.strict = strict;
+      assertNull(c.peek());
+      c.reconcile(ids(9));
+      for (int i = 0; i < 90; i++) {
+        int pass = c.pass, count = c.played.size();
+        String expected = c.peek();
+        assertEquals(expected, c.peek());
+        assertEquals(pass, c.pass);
+        assertEquals(count, c.played.size());
+        assertEquals(expected, c.take());
+      }
+      c.peek();
+      c.reconcile(Arrays.asList("new"));
+      assertEquals("new", c.take());
+      assertEquals("new", c.peek());
+    }
+  }
+
   static List<String> ids(int n) {
     ArrayList<String> items = new ArrayList<>();
     for (int i = 0; i < n; i++) items.add(String.valueOf(i));

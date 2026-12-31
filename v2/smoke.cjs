@@ -63,6 +63,7 @@ const music = {
 const noop = () => {},
   sub = { addEventListener: () => ({ remove: noop }) };
 const native = {
+  requireNativeComponent: (name) => name,
   View: "View",
   Text: "Text",
   Image: "Image",
@@ -96,8 +97,12 @@ const native = {
   Animated: {
     Value: class {
       setValue() {}
+      interpolate() {
+        return 1;
+      }
     },
     spring: () => ({ start: noop }),
+    timing: () => ({ start: (cb) => cb?.({ finished: true }) }),
     View: "Animated.View",
   },
   PanResponder: { create: () => ({}) },
@@ -145,11 +150,13 @@ async function test() {
   await press("Shuffle all");
   assert.equal(state.id, "1");
   await press("Settings");
+  await press("Ocean");
+  assert.equal(pref.accent, "Ocean");
   for (const i of [0, 1, 0, 1])
     await act(async () =>
       tree.root.findAllByType("Switch")[i].props.onValueChange(),
     );
-  assert(pref.dark && pref.glass);
+  assert(pref.dark && pref.glass && pref.accent === "Ocean");
   await press("Queue");
   await press("Playlists");
   await press("Library");

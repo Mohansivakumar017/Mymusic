@@ -36,22 +36,49 @@ final class Cycle {
     Collections.shuffle(left, rng);
   }
 
+  // Preloading must never count a track as played or reroll a fresh pass.
+  private ArrayList<String> preview, origin;
+  private boolean previewStrict, previewShuffled;
+
+  String peek() {
+    if (!left.isEmpty()) return left.get(0);
+    if (played.isEmpty()) return null;
+    if (preview == null
+        || previewStrict != strict
+        || previewShuffled != shuffled
+        || !played.equals(origin)) {
+      previewStrict = strict;
+      previewShuffled = shuffled;
+      origin = new ArrayList<>(played);
+      preview = nextOrder();
+    }
+    return preview.get(0);
+  }
+
   void refill() {
     if (!left.isEmpty() || played.isEmpty()) return;
+    peek();
+    left.addAll(preview);
+    preview = origin = null;
+    played.clear();
     pass++;
-    if (!shuffled || strict) left.addAll(played);
+  }
+
+  private ArrayList<String> nextOrder() {
+    ArrayList<String> order = new ArrayList<>();
+    if (!shuffled || strict) order.addAll(played);
     else {
       // Hold the most recent quarter back from the start of the next pass.
       int n = played.size(), block = Math.min(n / 2, Math.max(1, n / 4));
       List<String> initial = new ArrayList<>(played.subList(0, n - block));
       Collections.shuffle(initial, rng);
-      left.addAll(initial.subList(0, block));
+      order.addAll(initial.subList(0, block));
       List<String> rest = new ArrayList<>(initial.subList(block, initial.size()));
       rest.addAll(played.subList(n - block, n));
       Collections.shuffle(rest, rng);
-      left.addAll(rest);
+      order.addAll(rest);
     }
-    played.clear();
+    return order;
   }
 
   String take() {
