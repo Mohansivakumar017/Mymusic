@@ -312,7 +312,7 @@ const Atmosphere = React.memo(function Atmosphere({ tone }: { tone?: string }) {
                   stopOpacity={amount * Number(power) * (c.dark ? 0.82 : 0.64)}
                 />
                 <Stop
-                  offset=".52"
+                  offset={0.52}
                   stopColor={String(hue)}
                   stopOpacity={amount * Number(power) * 0.28}
                 />
