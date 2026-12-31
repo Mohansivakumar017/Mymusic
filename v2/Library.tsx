@@ -885,6 +885,107 @@ function Handle({ idx, move }: { idx: number; move: (to: number) => void }) {
     </View>
   );
 }
+type QuickRef = { open: (song: Song) => void; dismiss: () => boolean };
+// Keep the common actions laid out between taps. Opening does not update the library,
+// decode artwork, mount a dialog window, or schedule animation frames.
+const QuickTrack = React.forwardRef<
+  QuickRef,
+  {
+    fallback: Song;
+    height: number;
+    bottom: number;
+    draw: (song: Song, close: () => void) => React.ReactNode;
+  }
+>(function QuickTrack({ fallback, height, bottom, draw }, ref) {
+  const c = useContext(Colors);
+  const [song, set] = useState<Song>();
+  const visible = !!song;
+  const scroller = useRef<ScrollView>(null);
+  function close() {
+    set(undefined);
+  }
+  React.useImperativeHandle(
+    ref,
+    () => ({
+      open(s) {
+        scroller.current?.scrollTo?.({ y: 0, animated: false });
+        set(s);
+      },
+      dismiss() {
+        if (!song) return false;
+        close();
+        return true;
+      },
+    }),
+    [song],
+  );
+  return (
+    <View
+      testID={visible ? "music-sheet" : "menu-ready"}
+      collapsable={false}
+      importantForAccessibility={visible ? "yes" : "no-hide-descendants"}
+      pointerEvents={visible ? "auto" : "none"}
+      accessibilityViewIsModal={visible}
+      style={[fill, { opacity: visible ? 1 : 0, justifyContent: "flex-end" }]}
+    >
+      <Pressable
+        accessibilityLabel={visible ? "Dismiss" : "Inactive"}
+        style={[fill, { backgroundColor: c.mono ? c.bg : "#00000083" }]}
+        onPress={close}
+      />
+      <View
+        style={{
+          marginHorizontal: 9,
+          marginBottom: bottom,
+          maxHeight: height * 0.85,
+          backgroundColor: c.panel,
+          borderColor: c.glass ? (c.dark ? "#ffffff3a" : "#ffffff") : c.line,
+          borderWidth: 1,
+          borderRadius: 25,
+          overflow: "hidden",
+        }}
+      >
+        <View
+          style={[
+            row,
+            {
+              paddingHorizontal: 17,
+              paddingVertical: 13,
+              gap: 10,
+              borderBottomWidth: 1,
+              borderColor: c.line,
+            },
+          ]}
+        >
+          <LibraryBig color={c.accent} size={24} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <T size={17} style={bold}>
+              {(song || fallback).title}
+            </T>
+            <T muted size={13}>
+              {(song || fallback).artist} · {(song || fallback).album}
+            </T>
+          </View>
+          <Btn
+            label={visible ? "Close" : "Inactive"}
+            icon={X}
+            dim={34}
+            bg={c.soft}
+            onPress={close}
+          />
+        </View>
+        <ScrollView
+          ref={scroller}
+          keyboardShouldPersistTaps="handled"
+          style={{ flexShrink: 1 }}
+          contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: 9 }}
+        >
+          {draw(song || fallback, close)}
+        </ScrollView>
+      </View>
+    </View>
+  );
+});
 function Popup({ children, close, bottom, height, title }: any) {
   const c = useContext(Colors),
     v = useRef(new Animated.Value(0)).current;
@@ -1409,6 +1510,7 @@ export default function Library() {
     show("");
   }
   function back() {
+    if (quick.current?.dismiss()) return true;
     if (sheet) show("");
     else if (full) collapse();
     else if (page === 5) navigate(0);
@@ -1529,10 +1631,10 @@ export default function Library() {
   function toggleLike(id: string) {
     save({ liked: toggle(prefs.liked, id) });
   }
+  const quick = useRef<QuickRef>(null);
   function more(s: Song) {
+    quick.current?.open(s);
     tap();
-    choose(s);
-    show("Track");
   }
   function newList(id = "") {
     queueSong(id);
@@ -2993,13 +3095,16 @@ export default function Library() {
           ))}
         </>
       );
+    return null;
+  }
+  function drawActions(song: Song, close: () => void) {
+    function action(name: string) {
+      close();
+      choose(song);
+      show(name);
+    }
     return (
       <>
-        <Item
-          title={song.title}
-          sub={song.artist + " · " + song.album}
-          end={<Cover song={song} size={52} />}
-        />
         <Item
           icon={Heart}
           title={
@@ -3007,13 +3112,13 @@ export default function Library() {
           }
           onPress={() => {
             toggleLike(song.id);
-            show("");
+            close();
           }}
         />
         <Item
           icon={ListMusic}
           title="Add to playlist"
-          onPress={() => show("Add to playlist")}
+          onPress={() => action("Add to playlist")}
         />
         {q.left.includes(song.id) && (
           <Item
@@ -3021,7 +3126,7 @@ export default function Library() {
             title="Play next"
             onPress={() => {
               send("move", { from: q.left.indexOf(song.id), to: 0 });
-              show("");
+              close();
             }}
           />
         )}
@@ -3036,7 +3141,7 @@ export default function Library() {
                   l === list ? { ...l, ids: remove(l.ids, song.id) } : l,
                 ),
               });
-              show("");
+              close();
             }}
           />
         )}
@@ -3049,7 +3154,7 @@ export default function Library() {
               const f = await M.file("open", "");
               if (f && f.length < 200000 && !f.includes("\u0000")) {
                 save({ lyrics: { ...prefs.lyrics, [song.id]: f } });
-                show("");
+                close();
                 toast("Lyrics saved");
               } else if (f) toast("Choose a smaller text file");
             } catch {
@@ -3060,18 +3165,18 @@ export default function Library() {
         <Item
           icon={FileText}
           title="Audio details"
-          onPress={() => show("Audio details")}
+          onPress={() => action("Audio details")}
         />
         <Item
           icon={ImagePlus}
           title="Edit song"
-          onPress={() => show("Edit song")}
+          onPress={() => action("Edit song")}
         />
         {song.id === state.id && (
           <Item
             icon={Repeat}
             title="A–B loop"
-            onPress={() => show("A–B loop")}
+            onPress={() => action("A–B loop")}
           />
         )}
       </>
@@ -3619,6 +3724,15 @@ export default function Library() {
             artTint,
             artId,
           ],
+        )}
+        {visible.length > 0 && (
+          <QuickTrack
+            ref={quick}
+            fallback={visible[0]}
+            bottom={bottom}
+            height={height}
+            draw={drawActions}
+          />
         )}
         {!!sheet && (
           <Popup

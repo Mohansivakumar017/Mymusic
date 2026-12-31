@@ -67,7 +67,12 @@ jobs:
           adb shell input keyevent 82
           adb shell wm dismiss-keyguard
           adb shell settings put system screen_off_timeout 900000
-          adb shell mkdir -p /sdcard/Music
+          # sys.boot_completed can precede emulated storage becoming writable.
+          for i in {1..25}; do
+            if adb shell mkdir -p /sdcard/Music; then break; fi
+            sleep 1
+          done
+          adb shell test -d /sdcard/Music
           adb install -g v2/app/build/outputs/apk/release/app-release.apk
           python3 -c 'import PIL' || python3 -m pip install pillow
           python3 v2/device_test.py
