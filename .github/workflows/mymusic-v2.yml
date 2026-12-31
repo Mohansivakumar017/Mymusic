@@ -26,22 +26,44 @@ jobs:
           name: MyMusic-v2-test
           path: v2/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+  device:
+    runs-on: ubuntu-latest
+    needs: android
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: MyMusic-v2-test
+          path: v2/app/build/outputs/apk/release
       - name: Start Android 35 and test the installed app
-        timeout-minutes: 12
+        timeout-minutes: 8
         run: |
           set -euo pipefail
           tools="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)"
           export PATH="$(dirname "$tools"):$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          df -h "$ANDROID_AVD_HOME"
           sdkmanager "system-images;android-35;default;x86_64" "emulator" "platform-tools" >/dev/null
-          echo no | avdmanager create avd -f -n music -k "system-images;android-35;default;x86_64"
+          echo no | avdmanager create avd -f -n music -d pixel_2 -k "system-images;android-35;default;x86_64"
           if [[ ! -w /dev/kvm ]]; then
             sudo chgrp "$(id -gn)" /dev/kvm
             sudo chmod g+rw /dev/kvm
           fi
-          emulator -avd music -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -camera-back none > /tmp/avd.log 2>&1 &
-          trap 'adb logcat -d -s AndroidRuntime:E ReactNativeJS:V | tail -100; tail -20 /tmp/avd.log; adb emu kill || true' EXIT
-          timeout 180 adb wait-for-device
-          until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done
+          echo "disk.dataPartition.size=2048M" >> "$ANDROID_AVD_HOME/music.avd/config.ini"
+          emulator -list-avds
+          emulator -accel-check
+          adb start-server
+          emulator -avd music -memory 2048 -cores 2 -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader -camera-back none -camera-front none -partition-size 2048 > /tmp/avd.log 2>&1 &
+          pid=$!
+          trap 'tail -60 /tmp/avd.log; timeout 8 adb logcat -d -s AndroidRuntime:E ReactNativeJS:V | tail -100 || true; kill "$pid" || true' EXIT
+          for i in {1..75}; do
+            kill -0 "$pid" || exit 1
+            if timeout 3 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          timeout 5 adb shell getprop sys.boot_completed | grep -q 1
           adb shell input keyevent 82
           adb shell wm dismiss-keyguard
           adb shell settings put system screen_off_timeout 900000
