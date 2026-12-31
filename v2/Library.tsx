@@ -427,7 +427,7 @@ function Cover({
     </View>
   );
 }
-function Panel({ children, style, song, sceneKey }: any) {
+function Panel({ children, style, song, floating }: any) {
   const c = useContext(Colors);
   return (
     <View
@@ -457,20 +457,18 @@ function Panel({ children, style, song, sceneKey }: any) {
     >
       {c.glass && (
         <View pointerEvents="none" style={fill}>
-          {sceneKey ? (
-            <MusicFrost style={fill} sceneKey={sceneKey} />
-          ) : song?.art ? (
+          {!floating && song?.art ? (
             <Image
               source={{ uri: song.art }}
               style={[fill, { opacity: c.dark ? 0.18 : 0.12 }]}
               blurRadius={34}
             />
           ) : null}
-          {sceneKey && (
+          {floating && (
             <View
               style={[
                 fill,
-                { backgroundColor: c.dark ? "#14131DC2" : "#FFFFFFBE" },
+                { backgroundColor: c.dark ? "#14131D68" : "#FFFFFF62" },
               ]}
             />
           )}
@@ -2235,16 +2233,37 @@ export default function Library() {
             paddingBottom: bottom,
           }}
         >
-          <View style={[fill, { top: -22 }]} pointerEvents="none">
-            <Gradient
-              vertical
-              colors={[c.bg + "00", c.bg + "36", c.bg + "DC"]}
-            />
+          <View style={fill} pointerEvents="none">
+            {/* Stop the sharp list exactly at the dock. Composite its blurred copy once. */}
+            <View style={[fill, { backgroundColor: c.bg }]} />
+            <View
+              style={{
+                position: "absolute",
+                top: -31,
+                height: 31,
+                left: 0,
+                right: 0,
+              }}
+            >
+              <Gradient vertical colors={[c.bg + "00", c.bg + "55", c.bg]} />
+            </View>
+            {c.glass && (
+              <>
+                <MusicFrost
+                  style={[fill, { opacity: 0.74 }]}
+                  sceneKey={sceneKey}
+                />
+                <Gradient
+                  vertical
+                  colors={[c.bg + "BA", c.glow + "18", c.bg + "6A", c.bg]}
+                />
+              </>
+            )}
           </View>
           {current && !noAccess && (
             <Panel
               song={current}
-              sceneKey={sceneKey}
+              floating
               style={{ marginHorizontal: 12, borderRadius: c.glass ? 26 : 17 }}
             >
               <View style={[row, { padding: 9, gap: 10 }]}>
@@ -2256,12 +2275,10 @@ export default function Library() {
                     lyrics(false);
                     slide.setValue(height);
                     expand(true);
-                    Animated.spring(slide, {
+                    Animated.timing(slide, {
                       toValue: 0,
+                      duration: 285,
                       useNativeDriver: true,
-                      stiffness: 225,
-                      damping: 31,
-                      mass: 1,
                     }).start();
                   }}
                 >
@@ -2296,7 +2313,7 @@ export default function Library() {
             </Panel>
           )}
           <Panel
-            sceneKey={sceneKey}
+            floating
             style={[
               row,
               {

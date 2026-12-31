@@ -1,6 +1,12 @@
-# MyMusic 2.0
+# MyMusic 2.1
 
 An offline Android player for music indexed by Android on this device. The React Native and TypeScript UI talks to a Java foreground service. This is a separate Android application from the original player in the repository root. The two versions can coexist. Their private libraries and settings are separate.
+
+## Trying MyMusic Glass
+
+Install the APK from the ZIP on Android 8 or newer. This test build has its own application ID, `in.mohan.mymusic.glass`, so it can coexist with 2.0.1 even when built with a different test certificate. On the same phone, use Settings → Export library in the previous app, then Settings → Restore library in MyMusic Glass. Check that playlists and likes came across before removing anything. The music files stay on the device. Shuffle history and the current queue stay with the old app.
+
+Choose one of eight colors under Settings → App color. Dark mode and Liquid Glass each have their own switch. Try scrolling the library behind the player and navigation bar. Glass uses an in-app, downsampled blur of the scrolling content with tinted surfaces and highlights. Devices that cannot draw artwork to a software canvas still show the tinted background. The icons are original music symbols and Lucide icons.
 
 ## Listening
 
@@ -12,7 +18,7 @@ Using Previous, manually choosing a song, resetting, editing or remixing the que
 
 Tap the bottom player to expand it. Swipe the artwork left or right to change tracks. Open the song menu to add to a playlist, play next or attach offline text or timed LRC lyrics. Tap a timed lyric to seek. Settings includes folder exclusions, timer, transitions, an equalizer and a backup for playlists, likes, appearance and imported lyrics. Backups reference local media IDs and do not include audio files. Playback history stays local. Media IDs may change if Android rebuilds its library.
 
-Glass styling combines translucent layered gradients, highlights and blurred artwork where available. It is independent of light and dark mode. Audio effects, seamless transitions, artwork availability and notification presentation depend on the device and media. Preloading covers adjacent songs within a round.
+Settings → Transitions offers gapless playback where supported and equal-power crossfades of 2, 4, 6 or 8 seconds. The overlap is capped at a third of each track. The player prepares the next song even at the end of a shuffle round without changing the play count. Audio effects, seamless transitions, artwork availability and notifications depend on the device and media.
 
 ## Build and verify
 

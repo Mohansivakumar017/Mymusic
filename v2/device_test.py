@@ -123,7 +123,7 @@ wait_for("Pause reflected in Android session", lambda: re.search(r"state=(?:PAUS
 print("Player resumed and paused from the mini player")
 
 tap("Now playing "+track)
-time.sleep(1)
+time.sleep(2.0)
 screen("full")
 tap("Collapse")
 time.sleep(.6)
@@ -161,3 +161,21 @@ assert track==seen[4]
 first=wait_for("Natural transition across round",lambda:playing(track),45)
 assert first==seen[0]
 print("Playback order after natural round transition",track,first)
+# MediaSession publishes the incoming deck's position when it takes over.
+sessions = shell("dumpsys","media_session")
+print("Handoff", [l.strip() for l in sessions.splitlines() if "state=PlaybackState" in l][:2])
+shell("input","keyevent","KEYCODE_MEDIA_PAUSE")
+time.sleep(.8)
+shell("am","force-stop",PACKAGE)
+shell("am","start","-W","-n",PACKAGE + "/in.mohan.mymusic.MainActivity")
+time.sleep(2)
+tap("Settings")
+time.sleep(.9)
+restored = screen("restored")
+# Confirm the Ocean selection and both switches after a cold launch.
+shell("uiautomator","dump","/data/local/tmp/mymusic-ui.xml")
+root=ET.fromstring(shell("cat","/data/local/tmp/mymusic-ui.xml"))
+states={n.get("content-desc"):n.get("checked") for n in root.iter("node") if n.get("checkable")=="true"}
+print("Restored appearance",states)
+assert states.get("Switch glass")=="true" and states.get("Switch dark mode")=="false"
+assert any(n.get("text")=="Ocean" for n in root.iter("node"))
