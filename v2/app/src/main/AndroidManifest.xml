@@ -7,14 +7,23 @@
  <uses-permission android:name="android.permission.WAKE_LOCK"/>
  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
- <application android:name=".PlayerApp" android:icon="@drawable/wave" android:label="MyMusic Glass" android:theme="@style/AppTheme" android:allowBackup="false" android:usesCleartextTraffic="false">
+ <application android:name=".PlayerApp" android:icon="@drawable/wave" android:label="MyMusic 2.2" android:theme="@style/AppTheme" android:allowBackup="false" android:usesCleartextTraffic="false">
  <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden|keyboard|smallestScreenSize|uiMode">
- <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
  </activity>
+ <activity-alias android:name=".Rose" android:targetActivity=".MainActivity" android:enabled="true" android:icon="@drawable/wave" android:exported="true">
+ <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+ </activity-alias>
+ <activity-alias android:name=".Midnight" android:targetActivity=".MainActivity" android:enabled="false" android:icon="@drawable/midnight" android:exported="true">
+ <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+ </activity-alias>
  <service android:name=".Playback" android:foregroundServiceType="mediaPlayback" android:exported="false"/>
  <receiver android:name=".Widget" android:exported="false">
  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
  <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget"/>
+ </receiver>
+ <receiver android:name=".CompactWidget" android:label="MyMusic Mini" android:exported="false">
+ <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+ <meta-data android:name="android.appwidget.provider" android:resource="@xml/compact"/>
  </receiver>
  </application>
 </manifest>

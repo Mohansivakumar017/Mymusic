@@ -7,7 +7,7 @@ import wave
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-PACKAGE = "in.mohan.mymusic.glass"
+PACKAGE = "in.mohan.mymusic.player"
 
 
 def adb(*args):
@@ -127,6 +127,32 @@ time.sleep(2.0)
 screen("full")
 tap("Collapse")
 time.sleep(.6)
+tap("Options for MyMusicSample1")
+time.sleep(.45)
+screen("track-sheet")
+tap("Audio details")
+time.sleep(.45)
+screen("details")
+tap("Close")
+tap("Settings")
+tap("Black")
+time.sleep(.6)
+mono=screen("black")
+def check_mono(img):
+    rgb=img.crop((0,int(h*.055),w,int(h*.91))).getextrema()
+    chroma=max(max(px)-min(px) for px in img.crop((0,int(h*.055),w,int(h*.91))).resize((200,350)).getdata())
+    print("Black mode channel spread",chroma,rgb)
+    assert chroma<5
+check_mono(mono)
+tap("Library")
+time.sleep(.6)
+check_mono(screen("black-library"))
+tap("Now playing "+track)
+time.sleep(1.2)
+check_mono(screen("black-full"))
+shell("input","swipe",str(w//2),str(int(h*.38)),str(w//2),str(int(h*.79)),"320")
+time.sleep(.7)
+check_mono(screen("minimized"))
 tap("Settings")
 tap("Ocean")
 time.sleep(.7)
@@ -145,6 +171,13 @@ screen("light")
 tap("Library")
 time.sleep(.7)
 screen("light-library")
+tap("Home")
+time.sleep(.6)
+screen("home")
+tap("Queue")
+time.sleep(.6)
+screen("queue")
+tap("Library")
 tap("Settings")
 time.sleep(.6)
 shell("input","swipe",str(w//2),str(int(h*.69)),str(w//2),str(int(h*.34)),"500")

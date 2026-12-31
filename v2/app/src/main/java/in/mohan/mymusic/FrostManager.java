@@ -28,11 +28,18 @@ public final class FrostManager extends SimpleViewManager<FrostManager.Frost> {
     final Rect dst = new Rect();
     Bitmap image;
     int[] pixels, work;
-    boolean pending;
+    boolean pending, filtering;
+    static final java.util.concurrent.ExecutorService worker =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
     final Runnable settle = this::queue;
     final Runnable capture =
         () -> {
           pending = false;
+          if (filtering) {
+            removeCallbacks(settle);
+            postDelayed(settle, 50);
+            return;
+          }
           if (!isAttachedToWindow() || getWidth() == 0 || getHeight() == 0) return;
           View scene = getRootView().findViewWithTag("music-scene");
           if (scene == null || scene.getParent() == null) return;
@@ -63,12 +70,24 @@ public final class FrostManager extends SimpleViewManager<FrostManager.Frost> {
             return;
           }
           image.getPixels(pixels, 0, w, 0, 0, w, h);
-          for (int i = 0; i < 3; i++) {
-            blur(pixels, work, w, h);
-            blur(work, pixels, h, w);
-          }
-          image.setPixels(pixels, 0, w, 0, 0, w, h);
-          invalidate();
+          filtering = true;
+          final Bitmap captured = image;
+          worker.execute(
+              () -> {
+                for (int i = 0; i < 3; i++) {
+                  blur(pixels, work, w, h);
+                  blur(work, pixels, h, w);
+                }
+                new android.os.Handler(android.os.Looper.getMainLooper())
+                    .post(
+                        () -> {
+                          filtering = false;
+                          if (isAttachedToWindow() && image == captured) {
+                            image.setPixels(pixels, 0, w, 0, 0, w, h);
+                            invalidate();
+                          }
+                        });
+              });
         };
 
     // A separable seven-tap box filter. Transpose each pass to swap axes.
@@ -123,7 +142,10 @@ public final class FrostManager extends SimpleViewManager<FrostManager.Frost> {
 
     @Override
     public void onScrollChanged() {
-      queue();
+      if (getRootView().findViewWithTag("music-sheet") != null
+          || getRootView().findViewWithTag("player-expanded") != null) return;
+      removeCallbacks(settle);
+      postDelayed(settle, 90);
     }
 
     @Override

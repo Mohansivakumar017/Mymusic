@@ -64,6 +64,7 @@ const noop = () => {},
   sub = { addEventListener: () => ({ remove: noop }) };
 const native = {
   requireNativeComponent: (name) => name,
+  DeviceEventEmitter: { addListener: () => ({ remove: noop }) },
   View: "View",
   Text: "Text",
   Image: "Image",
@@ -72,7 +73,10 @@ const native = {
   ScrollView: "ScrollView",
   Switch: "Switch",
   TextInput: "TextInput",
-  StyleSheet: { absoluteFillObject: {} },
+  StyleSheet: {
+    flatten: (x) => (Array.isArray(x) ? Object.assign({}, ...x) : x),
+    absoluteFillObject: {},
+  },
   Platform: { Version: 35 },
   FlatList: ({ data, renderItem, ListHeaderComponent }) =>
     React.createElement(
@@ -95,6 +99,8 @@ const native = {
   ToastAndroid: { show: noop },
   NativeModules: { Music: music },
   Animated: {
+    loop: () => ({ start: noop, stop: noop }),
+    sequence: noop,
     Value: class {
       setValue() {}
       interpolate() {
@@ -157,7 +163,15 @@ async function test() {
       tree.root.findAllByType("Switch")[i].props.onValueChange(),
     );
   assert(pref.dark && pref.glass && pref.accent === "Ocean");
+  await press("Black");
+  assert.equal(pref.accent, "Black");
+  await press("Ocean");
+  await press("Library");
   await press("Queue");
+  await press("Order remaining songs");
+  await press("Artist separation");
+  await press("Home");
+  await press("Search");
   await press("Playlists");
   await press("Library");
   await press("Albums");

@@ -15,7 +15,7 @@ import {
   FlatList,
   ScrollView,
   TextInput,
-  Modal,
+  DeviceEventEmitter,
   StatusBar,
   Switch,
   NativeModules,
@@ -42,6 +42,10 @@ import Svg, {
   Path,
 } from "react-native-svg";
 import {
+  House,
+  Minus,
+  GripVertical,
+  ImagePlus,
   AudioLines,
   Search,
   Heart,
@@ -89,10 +93,19 @@ type Song = {
   added: number;
   art: string;
   folder: string;
+  file?: string;
+  bytes?: number;
+  format?: string;
 };
 type List = { key: string; name: string; ids: string[] };
 type Prefs = {
+  icon?: string;
   dark: boolean;
+  strength: number;
+  dynamic: boolean;
+  home: boolean;
+  touch: boolean;
+  edits: Record<string, Partial<Song>>;
   glass: boolean;
   accent: string;
   liked: string[];
@@ -112,6 +125,13 @@ type Queue = {
   source: string;
   fade: number;
   preset: string;
+  normalize?: boolean;
+  trim?: boolean;
+  bluetooth?: boolean;
+  gentle?: boolean;
+  lastPlayed?: Record<string, number>;
+  monthly?: Record<string, number>;
+  custom?: number[];
 };
 type State = {
   id: string;
@@ -123,9 +143,18 @@ type State = {
   timer: number;
   listen: number;
   repeat: boolean;
+  month?: string;
+  monthMs?: number;
+  loopA?: number;
+  loopB?: number;
 };
 const initial: Prefs = {
   dark: true,
+  strength: 2,
+  dynamic: true,
+  home: false,
+  touch: true,
+  edits: {},
   glass: true,
   accent: "Rose",
   liked: [],
@@ -178,13 +207,43 @@ const tints = [
   ["Ocean", "#65ABFF", "#005CD3", "#177BFF", "#6658FF"],
   ["Iris", "#BC9AFF", "#7034D3", "#9952FF", "#578BFF"],
   ["Orchid", "#FF89DA", "#B41885", "#F833C6", "#7C4AFF"],
+  ["Black", "#000000", "#000000", "#000000", "#000000"],
 ];
-const palette = (dark: boolean, glass: boolean, name = "Rose") => {
+const palette = (
+  dark: boolean,
+  glass: boolean,
+  name = "Rose",
+  strength = 2,
+) => {
   const [tint, night, day, glow, echo] =
     tints.find((a) => a[0] === name) || tints[0];
+  const mono = tint === "Black";
+  const fg = dark ? "#FFFFFF" : "#000000",
+    bg = dark ? "#000000" : "#FFFFFF";
+  if (mono)
+    return {
+      dark,
+      mono,
+      strength,
+      glass: false,
+      tint,
+      accent: fg,
+      glow: bg,
+      echo: bg,
+      bg,
+      fg,
+      sub: fg,
+      line: fg,
+      ink: bg,
+      panel: bg,
+      soft: bg,
+      high: fg,
+    };
   const accent = dark ? night : day;
   return {
     dark,
+    mono,
+    strength,
     glass,
     tint,
     accent,
@@ -230,7 +289,7 @@ function Atmosphere() {
                 <Stop
                   offset="0"
                   stopColor={String(hue)}
-                  stopOpacity={i === 1 ? 0.34 : 0.49}
+                  stopOpacity={((i === 1 ? 0.34 : 0.49) * c.strength) / 2}
                 />
                 <Stop offset="1" stopColor={String(hue)} stopOpacity={0} />
               </RadialGradient>
@@ -273,6 +332,7 @@ const SkipBack = glyph(
 );
 function T({ children, size = 15, muted = false, style, lines = 1 }: any) {
   const c = useContext(Colors);
+  const weight = Number(StyleSheet.flatten(style)?.fontWeight || 400);
   return (
     <Text
       numberOfLines={lines}
@@ -283,6 +343,15 @@ function T({ children, size = 15, muted = false, style, lines = 1 }: any) {
           includeFontPadding: false,
         },
         style,
+        {
+          fontFamily:
+            weight >= 700
+              ? "Inter700Bold"
+              : weight >= 500
+                ? "Inter600SemiBold"
+                : "Inter400Regular",
+          fontWeight: "normal",
+        },
       ]}
     >
       {children}
@@ -338,6 +407,8 @@ function Gradient({
   colors: string[];
   vertical?: boolean;
 }) {
+  const c = useContext(Colors);
+  if (c.mono) return null;
   return (
     <View pointerEvents="none" style={fill}>
       <Svg width="100%" height="100%">
@@ -373,7 +444,7 @@ const swatches = [
   ["#FC93B4", "#A63378", "#321C4E"],
   ["#90B8FF", "#5161BE", "#312050"],
 ];
-function Cover({
+const Cover = React.memo(function Cover({
   song,
   size,
   radius = 13,
@@ -383,6 +454,40 @@ function Cover({
   radius?: number;
 }) {
   const [bad, set] = useState("");
+  const c = useContext(Colors);
+  if (c.mono)
+    return (
+      <View
+        style={[
+          center,
+          {
+            width: size,
+            height: size,
+            borderRadius: radius,
+            backgroundColor: c.bg,
+            borderColor: c.fg,
+            borderWidth: 1,
+          },
+        ]}
+      >
+        <Svg width={size * 0.9} height={size * 0.9} viewBox="0 0 100 100">
+          <Circle cx={50} cy={50} r={46} fill={c.fg} />
+          {[17, 24, 31, 38, 41].map((r) => (
+            <Circle
+              key={r}
+              cx={50}
+              cy={50}
+              r={r}
+              fill="none"
+              stroke={c.bg}
+              strokeWidth={1.5}
+            />
+          ))}
+          <Circle cx={50} cy={50} r={12} fill={c.bg} />
+          <Circle cx={50} cy={50} r={3} fill={c.fg} />
+        </Svg>
+      </View>
+    );
   const n = Number(song?.id || 0) % 5;
   return (
     <View
@@ -426,7 +531,7 @@ function Cover({
       )}
     </View>
   );
-}
+});
 function Panel({ children, style, song, floating }: any) {
   const c = useContext(Colors);
   return (
@@ -441,16 +546,20 @@ function Panel({ children, style, song, floating }: any) {
               : "#FFFFFF8A"
             : c.panel,
           borderWidth: 1,
-          borderColor: c.glass
-            ? c.dark
-              ? "#FFFFFF36"
-              : "#FFFFFFCA"
-            : "transparent",
-          borderTopColor: c.glass
-            ? c.dark
-              ? "#FFFFFF79"
-              : "#FFFFFF"
-            : "transparent",
+          borderColor: c.mono
+            ? c.fg
+            : c.glass
+              ? c.dark
+                ? "#FFFFFF36"
+                : "#FFFFFFCA"
+              : "transparent",
+          borderTopColor: c.mono
+            ? c.fg
+            : c.glass
+              ? c.dark
+                ? "#FFFFFF79"
+                : "#FFFFFF"
+              : "transparent",
         },
         style,
       ]}
@@ -549,25 +658,34 @@ function Item({ icon: I, title, sub, onPress, end, danger = false }: any) {
               width: 31,
               height: 31,
               borderRadius: 9,
-              backgroundColor: danger
-                ? "#FF453A"
-                : (
-                    {
-                      "Dark mode": "#5350BE",
-                      "Liquid Glass": "#089FC5",
-                      Equalizer: "#FA823C",
-                      Transitions: "#3478F6",
-                      "Full separation": "#25A96F",
-                    } as Record<string, string>
-                  )[title] || c.glow,
+              borderWidth: c.mono ? 1 : 0,
+              borderColor: c.fg,
+              backgroundColor: c.mono
+                ? c.bg
+                : danger
+                  ? "#FF453A"
+                  : (
+                      {
+                        "Dark mode": "#5350BE",
+                        "Liquid Glass": "#089FC5",
+                        Equalizer: "#FA823C",
+                        Transitions: "#3478F6",
+                        "Full separation": "#25A96F",
+                      } as Record<string, string>
+                    )[title] || c.glow,
             },
           ]}
         >
-          <I color="white" size={19} strokeWidth={2.2} />
+          <I color={c.mono ? c.fg : "white"} size={19} strokeWidth={2.2} />
         </View>
       )}
       <View style={{ flex: 1, gap: 4 }}>
-        <T style={{ fontWeight: "600", color: danger ? "#ED6582" : c.fg }}>
+        <T
+          style={{
+            fontWeight: "600",
+            color: !c.mono && danger ? "#ED6582" : c.fg,
+          }}
+        >
           {title}
         </T>
         {!!sub && (
@@ -580,7 +698,419 @@ function Item({ icon: I, title, sub, onPress, end, danger = false }: any) {
     </Pressable>
   );
 }
-function Seek({ position, duration, seek }: any) {
+function clockAt(value: number) {
+  const [pos, set] = useState(value);
+  useEffect(() => {
+    set(value);
+    const sub = DeviceEventEmitter.addListener("PlaybackClock", set);
+    return () => sub.remove();
+  }, [value]);
+  return pos;
+}
+function Progress({ state }: { state: State }) {
+  const pos = clockAt(state.position),
+    c = useContext(Colors);
+  return (
+    <View
+      style={{
+        height: 3,
+        backgroundColor: c.accent,
+        width: (Math.min(100, (pos * 100) / Math.max(1, state.duration)) +
+          "%") as any,
+      }}
+    />
+  );
+}
+function TrackLyrics({
+  text,
+  position,
+  jump,
+}: {
+  text: string;
+  position: number;
+  jump: (ms: number) => void;
+}) {
+  const c = useContext(Colors),
+    pos = clockAt(position);
+  const lines = useMemo(
+    () =>
+      text
+        .split(/\r?\n/)
+        .flatMap((line) => {
+          const stamps = Array.from(
+            line.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g),
+          );
+          return stamps.length
+            ? stamps.map((m) => ({
+                ms: Number(m[1]) * 60000 + Number(m[2]) * 1000,
+                text: line.replace(/\[[^\]]+\]/g, "").trim(),
+              }))
+            : [{ ms: -1, text: line }];
+        })
+        .filter((l) => l.text.trim())
+        .sort((a, b) => a.ms - b.ms),
+    [text],
+  );
+  const i = lines.reduce((a, l, j) => (l.ms >= 0 && l.ms <= pos ? j : a), -1);
+  const ref = useRef<FlatList>(null);
+  useEffect(() => {
+    if (i >= 0)
+      ref.current?.scrollToIndex({
+        index: i,
+        animated: true,
+        viewPosition: 0.42,
+      });
+  }, [i]);
+  return (
+    <FlatList
+      ref={ref}
+      nestedScrollEnabled
+      data={lines}
+      keyExtractor={(_, k) => String(k)}
+      onScrollToIndexFailed={(a) =>
+        ref.current?.scrollToOffset({ offset: a.averageItemLength * a.index })
+      }
+      renderItem={({ item, index }) => (
+        <Pressable onPress={() => item.ms >= 0 && jump(item.ms)}>
+          <T
+            size={i === index ? 21 : 18}
+            lines={10}
+            style={{
+              lineHeight: 29,
+              paddingVertical: 6,
+              fontWeight: i === index ? "700" : "500",
+              color: i === index ? c.accent : c.sub,
+              textDecorationLine: i === index && c.mono ? "underline" : "none",
+            }}
+          >
+            {item.text}
+          </T>
+        </Pressable>
+      )}
+    />
+  );
+}
+function Pulse({ active }: { active: boolean }) {
+  const c = useContext(Colors),
+    v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!active) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(v, {
+          toValue: 1,
+          duration: 330,
+          useNativeDriver: true,
+        }),
+        Animated.timing(v, {
+          toValue: 0,
+          duration: 385,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [active]);
+  return (
+    <View style={[row, { gap: 2 }]}>
+      {[0.35, 0.9, 0.55, 1].map((n, i) => (
+        <Animated.View
+          key={i}
+          style={{
+            height: 16,
+            width: 2.5,
+            borderRadius: 2,
+            backgroundColor: c.accent,
+            transform: [
+              {
+                scaleY: v.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [n, 1.3 - n],
+                }),
+              },
+            ],
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+function Handle({ idx, move }: { idx: number; move: (to: number) => void }) {
+  const c = useContext(Colors),
+    [by, change] = useState(0);
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderMove: (_, g) => change(Math.round(g.dy / 73)),
+        onPanResponderRelease: (_, g) => {
+          change(0);
+          move(idx + Math.round(g.dy / 73));
+        },
+        onPanResponderTerminate: () => change(0),
+      }),
+    [idx, move],
+  );
+  return (
+    <View
+      {...pan.panHandlers}
+      accessibilityLabel="Drag to reorder"
+      style={[center, { width: 39, height: 56 }]}
+    >
+      {by ? (
+        <T style={bold}>{by > 0 ? "+" + by : by}</T>
+      ) : (
+        <GripVertical size={20} color={c.sub} />
+      )}
+    </View>
+  );
+}
+function Popup({ children, close, bottom, height, title }: any) {
+  const c = useContext(Colors),
+    v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(v, {
+      toValue: 1,
+      duration: 145,
+      useNativeDriver: true,
+    }).start();
+  }, []);
+  return (
+    <View
+      testID="music-sheet"
+      collapsable={false}
+      accessibilityViewIsModal
+      style={[fill, { justifyContent: "flex-end" }]}
+    >
+      <Pressable
+        accessibilityLabel="Dismiss"
+        onPress={close}
+        style={[fill, { backgroundColor: c.mono ? "#000000" : "#04050A80" }]}
+      />
+      <Animated.View
+        style={{
+          maxHeight: height * 0.84,
+          marginHorizontal: 8,
+          marginBottom: bottom,
+          backgroundColor: c.panel,
+          borderRadius: 28,
+          overflow: "hidden",
+          borderWidth: 1,
+          borderColor: c.glass ? (c.dark ? "#ffffff50" : "#ffffff") : c.line,
+          transform: [
+            {
+              translateY: v.interpolate({
+                inputRange: [0, 1],
+                outputRange: [56, 0],
+              }),
+            },
+          ],
+        }}
+      >
+        {c.glass && (
+          <Gradient colors={[c.glow + "24", c.panel, c.echo + "15"]} />
+        )}
+        <View
+          style={{
+            alignSelf: "center",
+            width: 36,
+            borderRadius: 3,
+            height: 4,
+            marginTop: 9,
+            backgroundColor: c.line,
+          }}
+        />
+        <View
+          style={[
+            row,
+            {
+              paddingHorizontal: 18,
+              paddingTop: 4,
+              paddingBottom: 6,
+              justifyContent: "space-between",
+            },
+          ]}
+        >
+          <T size={21} style={bold}>
+            {title}
+          </T>
+          <Btn icon={X} dim={34} bg={c.soft} label="Close" onPress={close} />
+        </View>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          style={{ flexShrink: 1 }}
+          contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: 16 }}
+        >
+          {children}
+        </ScrollView>
+      </Animated.View>
+    </View>
+  );
+}
+function AudioInfo({ song, last }: { song: Song; last: number }) {
+  const [data, set] = useState<any>(null);
+  useEffect(() => {
+    M.info(song.id)
+      .then((v: string) => set(JSON.parse(v)))
+      .catch(() => set({}));
+  }, [song.id]);
+  const rate = data?.bitrate || ((song.bytes || 0) * 8000) / song.duration;
+  return (
+    <View style={{ paddingHorizontal: 14 }}>
+      {[
+        ["Format", data?.format || song.format || "Unknown"],
+        [
+          "Quality",
+          [
+            rate ? Math.round(rate / 1000) + " kbps" : "",
+            data?.["sample-rate"] ? data["sample-rate"] / 1000 + " kHz" : "",
+            data?.["channel-count"] ? data["channel-count"] + " ch" : "",
+          ]
+            .filter(Boolean)
+            .join(" · ") || "Unavailable",
+        ],
+        ["File", song.file],
+        [
+          "Size",
+          song.bytes ? (song.bytes / 1048576).toFixed(2) + " MB" : "Unknown",
+        ],
+        ["Location", song.folder],
+        [
+          "Last played",
+          last ? new Date(last).toLocaleString() : "No recorded play",
+        ],
+      ].map(([k, v]) => (
+        <View key={k} style={{ paddingVertical: 9, gap: 3 }}>
+          <T muted size={12}>
+            {k}
+          </T>
+          <T lines={6}>{v}</T>
+        </View>
+      ))}
+    </View>
+  );
+}
+function EqRow({
+  name,
+  value,
+  change,
+}: {
+  name: string;
+  value: number;
+  change: (v: number) => void;
+}) {
+  const c = useContext(Colors);
+  return (
+    <View style={[row, { paddingHorizontal: 16, gap: 8 }]}>
+      <T style={{ flex: 1 }}>{name}</T>
+      <Btn
+        icon={Minus}
+        label={"Lower " + name}
+        onPress={() => change(Math.max(-12, value - 1))}
+        color={c.accent}
+      />
+      <T style={{ textAlign: "center", width: 58 }}>{value} dB</T>
+      <Btn
+        icon={Plus}
+        label={"Raise " + name}
+        color={c.accent}
+        onPress={() => change(Math.min(12, value + 1))}
+      />
+    </View>
+  );
+}
+function Loop({ state, send }: any) {
+  const p = clockAt(state.position),
+    a = state.loopA ?? -1,
+    b = state.loopB ?? -1;
+  return (
+    <>
+      <Item
+        title="Set A here"
+        sub={time(p)}
+        onPress={() => send("loop", { start: p })}
+      />
+      <Item
+        title="Set B and repeat"
+        sub={a < 0 ? "Set the start first" : time(a) + " – " + time(p)}
+        onPress={() =>
+          p > a + 300 && a >= 0
+            ? send("loop", { start: a, end: p })
+            : toast("Choose a later end point")
+        }
+      />
+      <Item
+        title="Clear loop"
+        sub={b > 0 ? time(a) + " – " + time(b) : "Off"}
+        onPress={() => send("loop")}
+      />
+    </>
+  );
+}
+function Editor({ song, save }: any) {
+  const c = useContext(Colors),
+    [data, set] = useState<any>({
+      title: song.title,
+      artist: song.artist,
+      album: song.album,
+      art: song.art,
+    });
+  return (
+    <View style={{ padding: 12, gap: 10 }}>
+      <View style={center}>
+        <Cover song={{ ...song, ...data }} size={100} />
+      </View>
+      <Item
+        title="Change artwork"
+        icon={ImagePlus}
+        onPress={async () => {
+          try {
+            const art = await M.file("cover", "");
+            if (art) set({ ...data, art });
+          } catch {
+            toast("Choose an image file");
+          }
+        }}
+      />
+      {["title", "artist", "album"].map((k) => (
+        <View key={k}>
+          <T muted size={13}>
+            {k.toUpperCase()}
+          </T>
+          <TextInput
+            accessibilityLabel={k}
+            maxLength={150}
+            style={{
+              fontFamily: "Inter400Regular",
+              color: c.fg,
+              borderBottomWidth: 1,
+              borderColor: c.line,
+              fontSize: 16,
+            }}
+            value={data[k]}
+            onChangeText={(v) => set({ ...data, [k]: v })}
+          />
+        </View>
+      ))}
+      <T muted lines={3}>
+        Saved inside MyMusic. Your original file stays untouched.
+      </T>
+      <Action
+        onPress={() =>
+          data.title.trim() ? save(data) : toast("Enter a title")
+        }
+      >
+        Save changes
+      </Action>
+      <Item title="Restore original tags" onPress={() => save(null)} />
+    </View>
+  );
+}
+function Seek({ position: initialPosition, duration, seek }: any) {
+  const position = clockAt(initialPosition);
   const c = useContext(Colors),
     [w, width] = useState(1),
     [drag, set] = useState<number | null>(null);
@@ -589,7 +1119,7 @@ function Seek({ position, duration, seek }: any) {
   return (
     <View>
       <View
-        style={{ height: 34, justifyContent: "center" }}
+        style={{ height: 42, justifyContent: "center" }}
         onLayout={(e) => width(e.nativeEvent.layout.width)}
         onStartShouldSetResponder={() => true}
         onResponderGrant={(e) => set(x(e))}
@@ -602,12 +1132,18 @@ function Seek({ position, duration, seek }: any) {
       >
         <View
           pointerEvents="none"
-          style={{ height: 6, borderRadius: 4, backgroundColor: c.line }}
+          style={{
+            height: 8,
+            borderRadius: 5,
+            borderWidth: c.mono ? 1 : 0,
+            borderColor: c.fg,
+            backgroundColor: c.mono ? c.bg : c.line,
+          }}
         >
           <View
             style={{
               width: frac * w,
-              height: 6,
+              height: c.mono ? 6 : 8,
               borderRadius: 4,
               backgroundColor: c.accent,
             }}
@@ -669,7 +1205,14 @@ const permission =
     ? PermissionsAndroid.PERMISSIONS.READ_MEDIA_AUDIO
     : PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE;
 const tabs = ["Songs", "Albums", "Artists", "Folders"];
-const sections = ["Library", "Playlists", "Queue", "Settings"];
+const sections = [
+  "Library",
+  "Playlists",
+  "Queue",
+  "Settings",
+  "Home",
+  "Search",
+];
 const sorts = ["Title", "Artist", "Newest", "Duration"];
 const timerOptions = [0, 5, 10, 15, 30, 45, 60, 90];
 const remove = (arr: string[], id: string) => arr.filter((t) => t !== id);
@@ -684,7 +1227,17 @@ export default function Library() {
   const { width, height } = useWindowDimensions();
   const [prefs, setPrefs] = useState(initial),
     [state, setState] = useState(empty),
-    [songs, setSongs] = useState<Song[]>([]);
+    [raw, setSongs] = useState<Song[]>([]);
+  const songs = useMemo(
+    () =>
+      raw.map((s) => (prefs.edits[s.id] ? { ...s, ...prefs.edits[s.id] } : s)),
+    [raw, prefs.edits],
+  );
+  const [history, origin] = useState(0);
+
+  const [mode, setMode] = useState("All songs");
+  const [artTint, updateArt] = useState("");
+  const [artId, identifyArt] = useState("");
   const [status, setStatus] = useState("Loading"),
     [page, setPage] = useState(0),
     [tab, setTab] = useState(0);
@@ -704,16 +1257,39 @@ export default function Library() {
     applied = useRef(0),
     active = useRef(true);
   const c = useMemo(
-    () => palette(prefs.dark, prefs.glass, prefs.accent),
-    [prefs.dark, prefs.glass, prefs.accent],
+    () => palette(prefs.dark, prefs.glass, prefs.accent, prefs.strength),
+    [prefs.dark, prefs.glass, prefs.accent, prefs.strength],
   );
   const q = state.queue;
+  const tap = () => {
+    if (prefs.touch) M.haptic?.();
+  };
+
   const visible = useMemo(
     () => songs.filter((s) => !q.excluded.includes(s.folder)),
     [songs, q.excluded],
   );
   const by = useMemo(() => new Map(visible.map((s) => [s.id, s])), [visible]);
   const current = by.get(state.id);
+  useEffect(() => {
+    const next = by.get(q.left[0]);
+    if (!c.mono && next?.art) Image.prefetch?.(next.art).catch(() => {});
+  }, [q.left[0], by, c.mono]);
+  useEffect(() => {
+    if (!current?.art || !prefs.dynamic || c.mono || !M.tint) return;
+    let live = true;
+    M.tint(current.art)
+      .then((color: string) => {
+        if (live) {
+          updateArt(color);
+          identifyArt(current.id);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [current?.art, prefs.dynamic, c.mono, current?.id]);
   const list = prefs.lists.find((l) => l.key === detail);
   const save = (diff: Partial<Prefs>) => {
     const next = { ...prefs, ...diff };
@@ -765,7 +1341,10 @@ export default function Library() {
   useEffect(() => {
     UIManager.setLayoutAnimationEnabledExperimental?.(true);
     call("prefs")
-      .then((p) => setPrefs({ ...initial, ...p }))
+      .then((p) => {
+        setPrefs({ ...initial, ...p });
+        if (p.home) setPage(4);
+      })
       .catch(() => {});
     scan();
     const sub = AppState.addEventListener("change", (s) => {
@@ -775,11 +1354,25 @@ export default function Library() {
         send("state");
       }
     });
-    const timer = setInterval(() => {
+    const changes = DeviceEventEmitter.addListener("PlaybackChanged", () => {
       if (active.current && !busy.current) send("state");
-    }, 600);
+    });
+    const motion = DeviceEventEmitter.addListener(
+      "PlayerMotion",
+      (action: string) => {
+        if (action === "closed") expand(false);
+        else if (action === "queue") {
+          setPage(2);
+          open("");
+          expand(false);
+          setSearch(false);
+          query("");
+        } else send(action);
+      },
+    );
     return () => {
-      clearInterval(timer);
+      changes.remove();
+      motion.remove();
       sub.remove();
     };
   }, []);
@@ -787,16 +1380,20 @@ export default function Library() {
     M.bar(!prefs.dark);
   }, [prefs.dark]);
   function navigate(n: number) {
+    if (n === 2 || n === 3) origin(page === 2 || page === 3 ? 0 : page);
     setSearch(false);
     query("");
     open("");
     setPage(n);
+    if (n === 5) setSearch(true);
     expand(false);
     show("");
   }
   function back() {
     if (sheet) show("");
     else if (full) collapse();
+    else if (page === 5) navigate(0);
+    else if (page === 2 || page === 3) navigate(history);
     else if (search) {
       setSearch(false);
       query("");
@@ -812,6 +1409,29 @@ export default function Library() {
   const collection = useMemo(() => {
     if (page === 2) return loadSongs(q.left, by);
     if (page === 1) {
+      if (detail === "added")
+        return [...visible].sort((a, b) => b.added - a.added).slice(0, 50);
+      if (detail === "forgotten")
+        return [...visible]
+          .sort(
+            (a, b) => (q.lastPlayed?.[a.id] || 0) - (q.lastPlayed?.[b.id] || 0),
+          )
+          .slice(0, 50);
+      if (detail === "discovery")
+        return [...visible]
+          .sort(
+            (a, b) =>
+              (q.counts[a.id] || 0) - (q.counts[b.id] || 0) ||
+              b.added - a.added,
+          )
+          .slice(0, 50);
+      if (detail === "duplicates") {
+        const ids = new Map<string, number>();
+        const key = (s: Song) =>
+          s.title.trim().toLowerCase() + "|" + Math.round(s.duration / 1000);
+        visible.forEach((s) => ids.set(key(s), (ids.get(key(s)) || 0) + 1));
+        return visible.filter((s) => ids.get(key(s))! > 1);
+      }
       if (detail === "liked") return loadSongs(prefs.liked, by);
       if (detail === "recent") return loadSongs(q.recent, by);
       if (detail === "top")
@@ -829,7 +1449,7 @@ export default function Library() {
   const filtered = useMemo(() => {
     let f = term
       ? collection.filter((s) =>
-          [s.title, s.album, s.artist]
+          [s.title, s.album, s.artist, s.folder, s.file]
             .join(" ")
             .toLowerCase()
             .includes(term.trim().toLowerCase()),
@@ -863,6 +1483,10 @@ export default function Library() {
       ? list?.name ||
         (
           {
+            added: "Recently added",
+            forgotten: "Forgotten songs",
+            discovery: "Discovery",
+            duplicates: "Possible duplicates",
             liked: "Liked songs",
             top: "Most played",
             recent: "Recently played",
@@ -871,7 +1495,7 @@ export default function Library() {
       : tab === 3
         ? folderName(detail)
         : detail;
-  const scope =
+  const scope = () =>
     !detail && !term
       ? { all: true }
       : {
@@ -881,12 +1505,13 @@ export default function Library() {
         };
   function start(id?: string) {
     if (!filtered.length) return;
-    send(id ? "select" : "shuffle", { ...scope, id });
+    send(id ? "select" : "shuffle", { ...scope(), id });
   }
   function toggleLike(id: string) {
     save({ liked: toggle(prefs.liked, id) });
   }
   function more(s: Song) {
+    tap();
     choose(s);
     show("Track");
   }
@@ -904,7 +1529,7 @@ export default function Library() {
   const bottom = Number(Platform.Version) >= 35 ? 56 : 9;
   const top = (StatusBar.currentHeight || 24) + 10;
   const artSize = Math.max(145, Math.min(width - 64, height * 0.405, 480));
-  const slide = useRef(new Animated.Value(0)).current;
+  const scale = useRef(new Animated.Value(1)).current;
   const scene = useRef(new Animated.Value(1)).current;
   const artwork = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -923,29 +1548,20 @@ export default function Library() {
       useNativeDriver: true,
     }).start();
   }, [state.id, artwork]);
-  function collapse() {
-    Animated.timing(slide, {
-      toValue: height,
-      duration: 235,
+  useEffect(() => {
+    Animated.spring(scale, {
+      toValue: state.playing ? 1 : 0.9,
+      stiffness: 205,
+      damping: 23,
+      mass: 1,
       useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (finished) expand(false);
-    });
+    }).start();
+  }, [state.playing]);
+  function collapse() {
+    tap();
+    if (M.motion) M.motion(false);
+    else expand(false);
   }
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 14 || g.dy > 14,
-        onPanResponderMove: (_, g) => slide.setValue(Math.max(0, g.dy)),
-        onPanResponderRelease: (_, g) => {
-          if (g.dy > 90 || (g.dy > 24 && g.vy > 1.1)) return collapse();
-          else if (Math.abs(g.dx) > 60) send(g.dx < 0 ? "next" : "prev");
-          Animated.spring(slide, { toValue: 0, useNativeDriver: true }).start();
-        },
-        onPanResponderTerminate: () => slide.setValue(0),
-      }),
-    [height],
-  );
   const playButton = (dim = 46) => (
     <Btn
       icon={state.playing ? Pause : Play}
@@ -955,7 +1571,10 @@ export default function Library() {
       dim={dim}
       bg={c.accent}
       color={c.ink}
-      onPress={() => send("toggle")}
+      onPress={() => {
+        tap();
+        send("toggle");
+      }}
     />
   );
   const liked = (s: Song) => (
@@ -963,7 +1582,7 @@ export default function Library() {
       icon={Heart}
       label="Favorite"
       solid={prefs.liked.includes(s.id)}
-      color={prefs.liked.includes(s.id) ? "#F66792" : c.sub}
+      color={!c.mono && prefs.liked.includes(s.id) ? "#F66792" : c.sub}
       onPress={() => toggleLike(s.id)}
     />
   );
@@ -996,7 +1615,7 @@ export default function Library() {
         <Cover song={s} size={52} />
         <View style={{ flex: 1, gap: 5 }}>
           <View style={[row, { gap: 6 }]}>
-            {playing && <AudioLines size={16} color={c.accent} />}
+            {playing && <Pulse active={state.playing} />}
             <T
               style={{
                 flexShrink: 1,
@@ -1015,6 +1634,15 @@ export default function Library() {
         </View>
         {page === 2 ? (
           <View style={row}>
+            <Handle
+              idx={i}
+              move={(to) =>
+                send("move", {
+                  from: i,
+                  to: Math.min(q.left.length - 1, Math.max(0, to)),
+                })
+              }
+            />
             <Btn
               label="Move up"
               icon={ChevronUp}
@@ -1031,7 +1659,11 @@ export default function Library() {
         ) : (
           <>
             {prefs.liked.includes(s.id) && (
-              <Heart size={13} color="#F66792" fill="#F66792" />
+              <Heart
+                size={13}
+                color={c.mono ? c.fg : "#F66792"}
+                fill={c.mono ? c.fg : "#F66792"}
+              />
             )}
             <T muted size={12}>
               {time(s.duration)}
@@ -1080,11 +1712,16 @@ export default function Library() {
           >
             <Cover size={178} radius={90} />
           </View>
-          <AudioLines size={34} color="#FFFFFF" />
-          <T size={28} style={{ ...bold, color: "white", marginTop: 10 }}>
+          <AudioLines size={34} color={c.mono ? c.fg : "#FFFFFF"} />
+          <T
+            size={28}
+            style={{ ...bold, color: c.mono ? c.fg : "white", marginTop: 10 }}
+          >
             MyMusic
           </T>
-          <T style={{ color: "#FFFFFF", marginTop: 5 }}>On this device</T>
+          <T style={{ color: c.mono ? c.fg : "#FFFFFF", marginTop: 5 }}>
+            On this device
+          </T>
         </Panel>
         <Blank
           icon={Headphones}
@@ -1134,7 +1771,11 @@ export default function Library() {
                 padding: 4,
                 marginTop: 7,
                 marginBottom: 9,
-                backgroundColor: c.dark ? "#FFFFFF18" : "#22223212",
+                backgroundColor: c.mono
+                  ? c.bg
+                  : c.dark
+                    ? "#FFFFFF18"
+                    : "#22223212",
               },
             ]}
           >
@@ -1152,9 +1793,11 @@ export default function Library() {
                     borderRadius: 12,
                     backgroundColor:
                       i === tab
-                        ? c.dark
-                          ? "#FFFFFF32"
-                          : "#FFFFFF"
+                        ? c.mono
+                          ? c.fg
+                          : c.dark
+                            ? "#FFFFFF32"
+                            : "#FFFFFF"
                         : "transparent",
                   },
                 ]}
@@ -1163,7 +1806,7 @@ export default function Library() {
                   size={13}
                   style={{
                     fontWeight: i === tab ? "700" : "500",
-                    color: i === tab ? c.fg : c.sub,
+                    color: i === tab ? (c.mono ? c.bg : c.fg) : c.sub,
                   }}
                 >
                   {v}
@@ -1220,6 +1863,7 @@ export default function Library() {
               <Action
                 icon={Shuffle}
                 onPress={() => {
+                  tap();
                   send("shuffle", { all: true });
                   if (state.playing) toast("Remaining songs shuffled");
                 }}
@@ -1265,6 +1909,16 @@ export default function Library() {
             )}
           </View>
         )}
+        {page === 5 && !term && (
+          <View style={{ marginVertical: 16 }}>
+            <T size={20} style={bold}>
+              Search your music
+            </T>
+            <T muted lines={2}>
+              Songs, artists, albums, files and folders
+            </T>
+          </View>
+        )}
         {page === 2 && (
           <>
             <Panel style={{ marginVertical: 14, padding: 16 }} song={current}>
@@ -1306,6 +1960,17 @@ export default function Library() {
                 </T>
               </View>
             </Panel>
+            <Item
+              title="Order remaining songs"
+              sub={
+                mode +
+                " · " +
+                time(filtered.reduce((m, s) => m + s.duration, 0)) +
+                " left"
+              }
+              icon={Shuffle}
+              onPress={() => show("Order songs")}
+            />
             <View style={[row, { justifyContent: "space-between" }]}>
               <T style={bold} size={21}>
                 Up next
@@ -1333,6 +1998,150 @@ export default function Library() {
       </>
     );
   }
+  function homeScreen() {
+    const recent = loadSongs(q.recent, by);
+    const openList = (key: string) => {
+      navigate(1);
+      open(key);
+    };
+    const shelves: [string, string, Song[]][] = [
+      ["Recently played", "recent", recent],
+      [
+        "Recently added",
+        "added",
+        [...visible].sort((a, b) => b.added - a.added),
+      ],
+      ["Favorites", "liked", loadSongs(prefs.liked, by)],
+      [
+        "On repeat",
+        "top",
+        visible
+          .filter((s) => q.counts[s.id])
+          .sort((a, b) => q.counts[b.id] - q.counts[a.id]),
+      ],
+    ];
+    const hero = current || recent[0] || visible[0];
+    return (
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: 18,
+          paddingTop: 10,
+          paddingBottom: dockHeight,
+        }}
+      >
+        {hero && (
+          <Panel song={hero} style={{ padding: 16 }}>
+            <Gradient colors={[c.glow + "30", c.echo + "10", c.glow + "1D"]} />
+            <View style={[row, { gap: 16 }]}>
+              <Cover
+                song={hero}
+                size={Math.min(116, width * 0.28)}
+                radius={20}
+              />
+              <View style={{ flex: 1, gap: 7, alignItems: "flex-start" }}>
+                <T
+                  size={11}
+                  style={{
+                    color: c.accent,
+                    letterSpacing: 1.3,
+                    fontWeight: "700",
+                  }}
+                >
+                  {current
+                    ? state.playing
+                      ? "NOW PLAYING"
+                      : "CONTINUE LISTENING"
+                    : "FROM YOUR LIBRARY"}
+                </T>
+                <T size={19} style={bold}>
+                  {hero.title}
+                </T>
+                <T size={13} muted>
+                  {hero.artist}
+                </T>
+                <Action
+                  icon={current && state.playing ? Pause : Play}
+                  onPress={() =>
+                    current
+                      ? send("toggle")
+                      : send("select", { all: true, id: hero.id })
+                  }
+                >
+                  {current && state.playing ? "Pause" : "Play"}
+                </Action>
+              </View>
+            </View>
+          </Panel>
+        )}
+        <View style={[row, { justifyContent: "space-between", marginTop: 18 }]}>
+          <Action icon={Shuffle} onPress={() => send("shuffle", { all: true })}>
+            Shuffle all
+          </Action>
+          <Pressable
+            style={[row, { gap: 5, padding: 6 }]}
+            onPress={() => show("Listening statistics")}
+          >
+            <ChartNoAxesColumn size={20} color={c.accent} />
+            <T style={{ color: c.accent, fontWeight: "600" }}>
+              Listening stats
+            </T>
+          </Pressable>
+        </View>
+        {shelves.map(([label, key, items]) =>
+          items.length ? (
+            <View key={key}>
+              <Pressable
+                onPress={() => openList(key)}
+                style={[row, { gap: 6, marginTop: 24, marginBottom: 12 }]}
+              >
+                <T size={20} style={bold}>
+                  {label}
+                </T>
+                <ChevronRight size={19} color={c.sub} />
+              </Pressable>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 14 }}
+              >
+                {items.slice(0, 10).map((s) => (
+                  <Pressable
+                    key={s.id}
+                    onLongPress={() => more(s)}
+                    onPress={() => send("select", { all: true, id: s.id })}
+                    style={{ width: 119, gap: 5 }}
+                  >
+                    <Cover song={s} size={119} radius={15} />
+                    <T size={14} style={{ fontWeight: "600" }}>
+                      {s.title}
+                    </T>
+                    <T size={12} muted>
+                      {s.artist}
+                    </T>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null,
+        )}
+        <View style={{ height: 20 }} />
+        <Panel>
+          <Item
+            icon={Shuffle}
+            title="Discovery"
+            sub="New and rarely played tracks"
+            onPress={() => openList("discovery")}
+          />
+          <Item
+            icon={Clock3}
+            title="Forgotten songs"
+            sub="Music you haven’t heard lately"
+            onPress={() => openList("forgotten")}
+          />
+        </Panel>
+      </ScrollView>
+    );
+  }
   function playlists() {
     return (
       <ScrollView
@@ -1345,6 +2154,14 @@ export default function Library() {
         <Panel song={current}>
           {[
             ["Liked songs", "liked", Heart, prefs.liked.length],
+            ["Recently added", "added", Plus, Math.min(50, visible.length)],
+            [
+              "Forgotten songs",
+              "forgotten",
+              Clock3,
+              Math.min(50, visible.length),
+            ],
+            ["Discovery", "discovery", Shuffle, Math.min(50, visible.length)],
             ["Recently played", "recent", Clock3, q.recent.length],
             [
               "Most played",
@@ -1419,15 +2236,42 @@ export default function Library() {
       </ScrollView>
     );
   }
-  const switcher = (value: boolean, onChange: () => void, label?: string) => (
-    <Switch
-      value={value}
-      onValueChange={onChange}
-      accessibilityLabel={label}
-      thumbColor="#FFFFFF"
-      trackColor={{ false: c.line, true: c.accent }}
-    />
-  );
+  const switcher = (value: boolean, onChange: () => void, label?: string) =>
+    c.mono ? (
+      <Pressable
+        accessibilityLabel={label}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: value }}
+        onPress={onChange}
+        style={{
+          width: 50,
+          height: 29,
+          borderRadius: 18,
+          borderWidth: 1,
+          borderColor: c.fg,
+          padding: 3,
+          alignItems: value ? "flex-end" : "flex-start",
+          backgroundColor: value ? c.fg : c.bg,
+        }}
+      >
+        <View
+          style={{
+            borderRadius: 11,
+            width: 21,
+            height: 21,
+            backgroundColor: value ? c.bg : c.fg,
+          }}
+        />
+      </Pressable>
+    ) : (
+      <Switch
+        value={value}
+        onValueChange={onChange}
+        accessibilityLabel={label}
+        thumbColor="#FFFFFF"
+        trackColor={{ false: c.line, true: c.accent }}
+      />
+    );
   async function restore() {
     try {
       const data = await M.file("open", "");
@@ -1488,12 +2332,22 @@ export default function Library() {
           <Item
             icon={Blend}
             title="Liquid Glass"
-            sub="Blur, tinted light and floating controls"
-            end={switcher(
-              prefs.glass,
-              () => save({ glass: !prefs.glass }),
-              "Switch glass",
-            )}
+            sub={
+              c.mono
+                ? "Black keeps surfaces solid"
+                : "Blur, tinted light and floating controls"
+            }
+            end={
+              c.mono ? (
+                <T>Off</T>
+              ) : (
+                switcher(
+                  prefs.glass,
+                  () => save({ glass: !prefs.glass }),
+                  "Switch glass",
+                )
+              )
+            }
           />
         </Panel>
         {smallLabel("App color")}
@@ -1501,7 +2355,7 @@ export default function Library() {
           <View style={[row, { justifyContent: "space-between" }]}>
             {tints.map(([name, night, day]) => {
               const selected = name === c.tint;
-              const size = Math.min(38, Math.floor((width - 66) / 8));
+              const size = Math.min(38, Math.floor((width - 66) / 9));
               return (
                 <Pressable
                   key={name}
@@ -1530,12 +2384,22 @@ export default function Library() {
                           width: size - 9,
                           height: size - 9,
                           borderRadius: size,
-                          backgroundColor: c.dark ? night : day,
+                          borderWidth: name === "Black" || c.mono ? 1 : 0,
+                          borderColor: c.fg,
+                          backgroundColor: c.mono ? c.bg : c.dark ? night : day,
                         },
                       ]}
                     >
-                      {selected && (
-                        <Check color={c.ink} size={16} strokeWidth={3.2} />
+                      {c.mono && !selected ? (
+                        <T size={10}>{name[0]}</T>
+                      ) : (
+                        selected && (
+                          <Check
+                            color={c.mono ? c.fg : c.ink}
+                            size={16}
+                            strokeWidth={3.2}
+                          />
+                        )
                       )}
                     </View>
                   </View>
@@ -1568,6 +2432,20 @@ export default function Library() {
             end={switcher(q.strict, () => send("strict"))}
           />
           <Item
+            title="Transitions"
+            icon={AudioLines}
+            sub={
+              q.fade ? q.fade + " second crossfade" : "Gapless where supported"
+            }
+            onPress={() => show("Transitions")}
+          />
+          <Item
+            title="Sound & automation"
+            icon={Headphones}
+            sub="Volume, silence, Bluetooth and timer fade"
+            onPress={() => show("Sound & automation")}
+          />
+          <Item
             icon={RotateCcw}
             title="Reset shuffle history"
             onPress={() =>
@@ -1585,14 +2463,6 @@ export default function Library() {
             onPress={() => show("Equalizer")}
           />
           <Item
-            icon={AudioLines}
-            title="Transitions"
-            sub={
-              q.fade ? q.fade + " second crossfade" : "Gapless where supported"
-            }
-            onPress={() => show("Transitions")}
-          />
-          <Item
             icon={Timer}
             title="Sleep timer"
             sub={
@@ -1601,6 +2471,48 @@ export default function Library() {
                 : "Off"
             }
             onPress={() => show("Sleep timer")}
+          />
+        </Panel>
+        {smallLabel("Personalization")}
+        <Panel>
+          <Item
+            title="Glass intensity"
+            sub={["", "Subtle", "Balanced", "Vivid"][prefs.strength]}
+            icon={Blend}
+            onPress={() => show("Glass intensity")}
+          />
+          <Item
+            title="Album colors"
+            icon={Music2}
+            sub="Tint Now Playing using the artwork"
+            end={switcher(
+              prefs.dynamic,
+              () => save({ dynamic: !prefs.dynamic }),
+              "Album colors",
+            )}
+          />
+          <Item
+            title="Haptic feedback"
+            icon={AudioLines}
+            end={switcher(
+              prefs.touch,
+              () => save({ touch: !prefs.touch }),
+              "Haptics",
+            )}
+          />
+          <Item
+            title="Open on Home"
+            icon={House}
+            end={switcher(
+              prefs.home,
+              () => save({ home: !prefs.home }),
+              "Start on Home",
+            )}
+          />
+          <Item
+            title="App icon"
+            icon={LibraryBig}
+            onPress={() => show("App icon")}
           />
         </Panel>
         {smallLabel("Library")}
@@ -1616,6 +2528,15 @@ export default function Library() {
             title="Included folders"
             sub={q.excluded.length + " excluded"}
             onPress={() => show("Included folders")}
+          />
+          <Item
+            icon={ListMusic}
+            title="Find duplicates"
+            sub="Review matching titles and lengths"
+            onPress={() => {
+              navigate(1);
+              open("duplicates");
+            }}
           />
           <Item
             icon={ArrowDownToLine}
@@ -1647,6 +2568,11 @@ export default function Library() {
         {smallLabel("Listening")}
         <Panel>
           <Item
+            title="Listening statistics"
+            icon={ChartNoAxesColumn}
+            onPress={() => show("Listening statistics")}
+          />
+          <Item
             icon={Headphones}
             title={
               Math.floor(state.listen / 3600000) +
@@ -1658,7 +2584,7 @@ export default function Library() {
           />
         </Panel>
         <T muted size={12} style={{ textAlign: "center", paddingTop: 22 }}>
-          MyMusic 2.1.0 · Offline
+          MyMusic 2.2 · Offline
         </T>
       </ScrollView>
     );
@@ -1682,6 +2608,240 @@ export default function Library() {
           onPress={() => pick(() => fn(v))}
         />
       ));
+    if (sheet === "Audio details" && chosen)
+      return <AudioInfo song={chosen} last={q.lastPlayed?.[chosen.id] || 0} />;
+    if (sheet === "Edit song" && chosen)
+      return (
+        <Editor
+          song={chosen}
+          save={(data: Partial<Song> | null) => {
+            const edits = { ...prefs.edits };
+            if (data) edits[chosen.id] = data;
+            else delete edits[chosen.id];
+            save({ edits });
+            show("");
+          }}
+        />
+      );
+    if (sheet === "App icon")
+      return opts(["Rose", "Midnight"], prefs.icon || "Rose", (icon) => {
+        M.icon(icon)
+          .then(() => {
+            save({ icon });
+            toast("Launcher icon updated");
+          })
+          .catch(() => toast("Launcher did not allow the change"));
+      });
+    if (sheet === "A–B loop") return <Loop state={state} send={send} />;
+    if (sheet === "Glass intensity")
+      return opts(
+        [1, 2, 3],
+        prefs.strength,
+        (strength) => save({ strength }),
+        (n) => ["", "Subtle", "Balanced", "Vivid"][n],
+      );
+    if (sheet === "Order songs") {
+      const order = (type: string) => {
+        const unplayed = loadSongs(q.left, by);
+        for (let i = unplayed.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [unplayed[i], unplayed[j]] = [unplayed[j], unplayed[i]];
+        }
+        if (type === "Forgotten songs")
+          unplayed.sort(
+            (a, b) => (q.lastPlayed?.[a.id] || 0) - (q.lastPlayed?.[b.id] || 0),
+          );
+        if (type === "Discovery")
+          unplayed.sort(
+            (a, b) =>
+              (q.counts[a.id] || 0) - (q.counts[b.id] || 0) ||
+              b.added - a.added,
+          );
+        if (type === "Artist separation") {
+          let last = current?.artist;
+          for (let i = 0; i < unplayed.length; i++) {
+            if (unplayed[i].artist === last) {
+              let j = i + 1;
+              while (j < unplayed.length && unplayed[j].artist === last) j++;
+              if (j < unplayed.length)
+                [unplayed[i], unplayed[j]] = [unplayed[j], unplayed[i]];
+            }
+            last = unplayed[i].artist;
+          }
+        }
+        send("reorder", { ids: unplayed.map((s) => s.id) });
+        setMode(type);
+      };
+      return (
+        <>
+          <View style={{ padding: 14 }}>
+            <T muted lines={4}>
+              Reorder the remaining songs once. Played songs stay out until the
+              next round.
+            </T>
+          </View>
+          {opts(
+            ["Random", "Artist separation", "Forgotten songs", "Discovery"],
+            mode,
+            order,
+          )}
+        </>
+      );
+    }
+    if (sheet === "Sound & automation")
+      return (
+        <>
+          {(
+            [
+              [
+                "normalize",
+                "Volume normalization",
+                "Reduce louder tracks using sampled loudness",
+              ],
+              [
+                "trim",
+                "Skip edge silence",
+                "Detect long quiet intros and endings",
+              ],
+              [
+                "bluetooth",
+                "Bluetooth autoplay",
+                "Resume when audio connects while MyMusic is running",
+              ],
+              [
+                "gentle",
+                "Fade sleep timer",
+                "Lower the volume over the last 15 seconds",
+              ],
+            ] as const
+          ).map(([k, label, desc]) => (
+            <Item
+              key={k}
+              title={label}
+              sub={desc}
+              end={switcher(
+                q[k] ?? k === "gentle",
+                () => send("options", { [k]: !(q[k] ?? k === "gentle") }),
+                label,
+              )}
+            />
+          ))}
+          <View style={{ padding: 14 }}>
+            <T muted lines={4} size={12}>
+              Audio analysis runs on this device. Unsupported files play
+              unchanged. Quiet music may need silence skipping turned off.
+            </T>
+          </View>
+        </>
+      );
+    if (sheet === "Listening statistics") {
+      const ms =
+        loadSongs(q.left, by).reduce((sum, s) => sum + s.duration, 0) +
+        Math.max(0, state.duration - state.position);
+      const duration = (n: number) =>
+        Math.floor(n / 3600000) + " h " + (Math.floor(n / 60000) % 60) + " min";
+      const months = {
+        ...q.monthly,
+        ...(state.month ? { [state.month]: state.monthMs || 0 } : {}),
+      };
+      return (
+        <>
+          <Item
+            icon={Music2}
+            title={visible.length + " songs"}
+            sub={Object.keys(q.counts).length + " unique songs played"}
+          />
+          <Item
+            icon={Shuffle}
+            title={q.source + " · Round " + q.pass}
+            sub={
+              q.played.length +
+              " played · " +
+              q.left.length +
+              " remaining · about " +
+              duration(ms) +
+              " left"
+            }
+          />
+          <Item
+            icon={Headphones}
+            title={duration(state.listen) + " listened"}
+            sub="All time on this installation"
+          />
+          {Object.keys(months)
+            .sort()
+            .reverse()
+            .map((month) => (
+              <Item
+                key={month}
+                title={month}
+                end={<T>{duration(months[month])}</T>}
+              />
+            ))}
+          <Item
+            title="Last played"
+            sub="Tap any track below, or open Audio details from its menu."
+          />
+          {loadSongs(q.recent, by)
+            .slice(0, 30)
+            .map((s) => (
+              <Item
+                key={s.id}
+                title={s.title}
+                sub={
+                  q.lastPlayed?.[s.id]
+                    ? new Date(q.lastPlayed[s.id]).toLocaleString()
+                    : s.artist
+                }
+                onPress={() => {
+                  choose(s);
+                  show("Audio details");
+                }}
+              />
+            ))}
+        </>
+      );
+    }
+    if (sheet === "Equalizer") {
+      const bands = q.custom || [0, 0, 0, 0, 0];
+      return (
+        <>
+          {["Flat", "Bass", "Vocals", "Bright", "Custom"].map((value) => (
+            <Item
+              key={value}
+              title={value}
+              end={q.preset === value ? <Check color={c.accent} /> : false}
+              onPress={() => send("eq", { value })}
+            />
+          ))}
+          {q.preset === "Custom" && (
+            <>
+              <View style={{ paddingHorizontal: 16 }}>
+                <T muted lines={3} size={12}>
+                  Your five ranges map to the bands supported by this device.
+                  Adjustments save automatically.
+                </T>
+              </View>
+              {["Bass", "Low mids", "Mids", "High mids", "Treble"].map(
+                (name, i) => (
+                  <EqRow
+                    key={name}
+                    name={name}
+                    value={bands[i]}
+                    change={(v) =>
+                      send("eq", {
+                        value: "Custom",
+                        bands: bands.map((n, j) => (j === i ? v : n)),
+                      })
+                    }
+                  />
+                ),
+              )}
+            </>
+          )}
+        </>
+      );
+    }
     if (sheet === "Sort by")
       return opts(sorts, prefs.sort, (sort) => save({ sort }));
     if (sheet === "Sleep timer")
@@ -1691,10 +2851,7 @@ export default function Library() {
         (value) => send("timer", { value }),
         (n) => (n ? n + " minutes" : "Off"),
       );
-    if (sheet === "Equalizer")
-      return opts(["Flat", "Bass", "Vocals", "Bright"], q.preset, (value) =>
-        send("eq", { value }),
-      );
+
     if (sheet === "Transitions")
       return opts(
         [0, 2, 4, 6, 8],
@@ -1851,33 +3008,54 @@ export default function Library() {
             }
           }}
         />
-        <Item icon={Folder} title="Location" sub={song.folder} end={false} />
+        <Item
+          icon={FileText}
+          title="Audio details"
+          onPress={() => show("Audio details")}
+        />
+        <Item
+          icon={ImagePlus}
+          title="Edit song"
+          onPress={() => show("Edit song")}
+        />
+        {song.id === state.id && (
+          <Item
+            icon={Repeat}
+            title="A–B loop"
+            onPress={() => show("A–B loop")}
+          />
+        )}
       </>
     );
   }
   function player(s: Song) {
-    const lines = (prefs.lyrics[s.id] || "").split(/\r?\n/).map((str) => {
-      const m = str.match(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)$/);
-      return {
-        at: m ? Number(m[1]) * 60000 + Number(m[2]) * 1000 : -1,
-        str: m ? m[3] : str,
-      };
-    });
-    const activeLine = lines.reduce(
-      (v, l, i) => (l.at >= 0 && l.at <= state.position ? i : v),
-      -1,
-    );
+    const tint =
+      prefs.dynamic && !c.mono && artTint && artId === s.id ? artTint : "";
     return (
-      <Animated.View
-        style={[
-          fill,
-          { backgroundColor: c.bg, transform: [{ translateY: slide }] },
-        ]}
+      <View
+        testID="player-expanded"
+        collapsable={false}
+        onLayout={() => {
+          if (!opened.current) {
+            opened.current = true;
+            M.motion?.(true);
+          }
+        }}
+        style={[fill, { backgroundColor: c.bg }]}
       >
         <Atmosphere />
+        {!!tint && (
+          <Gradient
+            vertical
+            colors={[tint + (c.dark ? "6B" : "4A"), c.bg + "14", c.bg + "00"]}
+          />
+        )}
         {c.glass && (
           <Image
-            style={[fill, { opacity: c.dark ? 0.25 : 0.18 }]}
+            style={[
+              fill,
+              { opacity: ((c.dark ? 0.25 : 0.18) * c.strength) / 2 },
+            ]}
             source={{ uri: s.art }}
             blurRadius={46}
           />
@@ -1892,10 +3070,7 @@ export default function Library() {
             gap: 14,
           }}
         >
-          <View
-            style={[row, { justifyContent: "space-between" }]}
-            {...pan.panHandlers}
-          >
+          <View style={[row, { justifyContent: "space-between" }]}>
             <Btn icon={ChevronDown} label="Collapse" onPress={collapse} />
             <View style={[center, { flex: 1, gap: 5 }]}>
               <T
@@ -1917,28 +3092,11 @@ export default function Library() {
           {lyricMode ? (
             <Panel style={{ height: artSize, padding: 20 }}>
               {prefs.lyrics[s.id] ? (
-                <ScrollView nestedScrollEnabled>
-                  {lines.map((l, i) => (
-                    <Pressable
-                      key={i}
-                      onPress={() => {
-                        if (l.at >= 0) send("seek", { value: l.at });
-                      }}
-                    >
-                      <T
-                        size={19}
-                        lines={6}
-                        style={{
-                          fontWeight: "600",
-                          lineHeight: 30,
-                          color: activeLine === i ? c.accent : c.fg,
-                        }}
-                      >
-                        {l.str}
-                      </T>
-                    </Pressable>
-                  ))}
-                </ScrollView>
+                <TrackLyrics
+                  text={prefs.lyrics[s.id]}
+                  position={state.position}
+                  jump={(value) => send("seek", { value })}
+                />
               ) : (
                 <Blank
                   title="Offline lyrics"
@@ -1953,18 +3111,20 @@ export default function Library() {
               style={[
                 center,
                 {
-                  elevation: 9,
+                  elevation: c.mono ? 0 : 9,
                   alignSelf: "center",
                   borderRadius: 30,
                   backgroundColor: c.panel,
                 },
               ]}
-              {...pan.panHandlers}
             >
               <Animated.View
+                testID="large-art"
+                collapsable={false}
                 style={{
                   opacity: artwork,
                   transform: [
+                    { scale },
                     {
                       scale: artwork.interpolate({
                         inputRange: [0, 1],
@@ -2059,9 +3219,10 @@ export default function Library() {
             <Btn icon={ListMusic} label="Queue" onPress={() => navigate(2)} />
           </Panel>
         </ScrollView>
-      </Animated.View>
+      </View>
     );
   }
+  const opened = useRef(false);
   const dockHeight =
     bottom + 89 + (current && songs.length && status === "Ready" ? 76 : 0);
   const sceneKey = [
@@ -2102,6 +3263,7 @@ export default function Library() {
               <TextInput
                 style={{ flex: 1, fontSize: 18, color: c.fg }}
                 placeholder="Songs, artists, albums"
+                selectionColor={c.accent}
                 placeholderTextColor={c.sub}
                 value={term}
                 onChangeText={query}
@@ -2113,7 +3275,7 @@ export default function Library() {
             </>
           ) : (
             <>
-              {detail ? (
+              {detail || page === 2 || page === 3 ? (
                 <Btn label="Back" icon={ChevronLeft} onPress={back} dim={32} />
               ) : page === 0 ? (
                 <LibraryBig size={32} color={c.accent} />
@@ -2131,7 +3293,17 @@ export default function Library() {
                   onPress={() => setSearch(true)}
                 />
               )}
-              {page === 0 && !detail && (
+              {page !== 2 && page !== 3 && !detail && (
+                <Btn
+                  label="Queue"
+                  icon={ListEnd}
+                  dim={40}
+                  color={c.accent}
+                  bg={c.soft}
+                  onPress={() => navigate(2)}
+                />
+              )}
+              {page !== 3 && page !== 2 && !detail && (
                 <Btn
                   icon={Settings2}
                   label="Settings"
@@ -2144,85 +3316,111 @@ export default function Library() {
             </>
           )}
         </View>
-        <Animated.View
-          testID="music-scene"
-          collapsable={false}
-          style={{
-            flex: 1,
-            opacity: scene,
-            transform: [
-              {
-                translateY: scene.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [9, 0],
-                }),
-              },
-            ],
-          }}
-        >
-          {page === 3 ? (
-            settings()
-          ) : noAccess ? (
-            access()
-          ) : page === 1 && !detail ? (
-            playlists()
-          ) : (
-            <FlatList
-              key={page + "-" + tab + detail}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{
-                paddingHorizontal: 18,
-                paddingBottom: dockHeight + 12,
+        {useMemo(
+          () => (
+            <Animated.View
+              testID="music-scene"
+              collapsable={false}
+              style={{
+                flex: 1,
+                opacity: scene,
+                transform: [
+                  {
+                    translateY: scene.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [9, 0],
+                    }),
+                  },
+                ],
               }}
-              data={(page === 0 && tab && !detail ? groups : filtered) as any[]}
-              keyExtractor={(item) => item.id || item.name}
-              ListHeaderComponent={libraryHeader()}
-              renderItem={
-                page === 0 && tab && !detail
-                  ? ({ item }) => (
-                      <Pressable
-                        onPress={() => {
-                          open(item.name);
-                          query("");
-                          setSearch(false);
-                        }}
-                        style={[row, { gap: 12, paddingVertical: 10 }]}
-                      >
-                        <Cover song={item.song} size={54} />
-                        <View style={{ flex: 1, gap: 4 }}>
-                          <T style={bold}>
-                            {tab === 3 ? folderName(item.name) : item.name}
-                          </T>
-                          <T muted size={13}>
-                            {item.count} tracks
-                          </T>
-                        </View>
-                        <ChevronRight size={20} color={c.sub} />
-                      </Pressable>
-                    )
-                  : track
-              }
-              ListEmptyComponent={
-                <Blank
-                  title={
-                    page === 2
-                      ? "End of this round"
-                      : term
-                        ? "No matches"
-                        : "No songs here"
+            >
+              {page === 4 && !noAccess ? (
+                homeScreen()
+              ) : page === 3 ? (
+                settings()
+              ) : noAccess ? (
+                access()
+              ) : page === 1 && !detail ? (
+                playlists()
+              ) : (
+                <FlatList
+                  key={page + "-" + tab + detail}
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={{
+                    paddingHorizontal: 18,
+                    paddingBottom: dockHeight + 12,
+                  }}
+                  data={
+                    (page === 0 && tab && !detail ? groups : filtered) as any[]
                   }
-                  sub={
-                    page === 2
-                      ? "The next round starts automatically when the last song ends."
-                      : term
-                        ? "Try another title, artist or album."
-                        : "Check included folders or add songs from your library."
+                  keyExtractor={(item) => item.id || item.name}
+                  ListHeaderComponent={libraryHeader()}
+                  renderItem={
+                    page === 0 && tab && !detail
+                      ? ({ item }) => (
+                          <Pressable
+                            onPress={() => {
+                              open(item.name);
+                              query("");
+                              setSearch(false);
+                            }}
+                            style={[row, { gap: 12, paddingVertical: 10 }]}
+                          >
+                            <Cover song={item.song} size={54} />
+                            <View style={{ flex: 1, gap: 4 }}>
+                              <T style={bold}>
+                                {tab === 3 ? folderName(item.name) : item.name}
+                              </T>
+                              <T muted size={13}>
+                                {item.count} tracks
+                              </T>
+                            </View>
+                            <ChevronRight size={20} color={c.sub} />
+                          </Pressable>
+                        )
+                      : track
+                  }
+                  ListEmptyComponent={
+                    <Blank
+                      title={
+                        page === 2
+                          ? "End of this round"
+                          : term
+                            ? "No matches"
+                            : "No songs here"
+                      }
+                      sub={
+                        page === 2
+                          ? "The next round starts automatically when the last song ends."
+                          : term
+                            ? "Try another title, artist or album."
+                            : "Check included folders or add songs from your library."
+                      }
+                    />
                   }
                 />
-              }
-            />
-          )}
-        </Animated.View>
+              )}
+            </Animated.View>
+          ),
+          [
+            page,
+            tab,
+            detail,
+            term,
+            status,
+            songs,
+            prefs,
+            q,
+            state.id,
+            state.playing,
+            state.timer,
+            mode,
+            width,
+            height,
+            search,
+            state.listen,
+          ],
+        )}
         <View
           pointerEvents="box-none"
           style={{
@@ -2250,7 +3448,7 @@ export default function Library() {
             {c.glass && (
               <>
                 <MusicFrost
-                  style={[fill, { opacity: 0.74 }]}
+                  style={[fill, { opacity: c.strength * 0.28 }]}
                   sceneKey={sceneKey}
                 />
                 <Gradient
@@ -2272,17 +3470,15 @@ export default function Library() {
                   accessibilityLabel={"Now playing " + current.title}
                   style={[row, { flex: 1, gap: 10 }]}
                   onPress={() => {
+                    tap();
                     lyrics(false);
-                    slide.setValue(height);
+                    opened.current = false;
                     expand(true);
-                    Animated.timing(slide, {
-                      toValue: 0,
-                      duration: 285,
-                      useNativeDriver: true,
-                    }).start();
                   }}
                 >
-                  <Cover song={current} size={46} radius={13} />
+                  <View testID="mini-art" collapsable={false}>
+                    <Cover song={current} size={46} radius={13} />
+                  </View>
                   <View style={{ flex: 1, gap: 4 }}>
                     <T style={{ fontWeight: "700" }}>{current.title}</T>
                     <T muted size={13}>
@@ -2300,16 +3496,7 @@ export default function Library() {
                   onPress={() => send("next")}
                 />
               </View>
-              <View
-                style={{
-                  backgroundColor: c.accent,
-                  height: 3,
-                  width: (Math.min(
-                    100,
-                    (state.position * 100) / Math.max(1, state.duration),
-                  ) + "%") as any,
-                }}
-              />
+              <Progress state={state} />
             </Panel>
           )}
           <Panel
@@ -2324,9 +3511,13 @@ export default function Library() {
               },
             ]}
           >
-            {sections.map((label, i) => {
-              const I = [LibraryBig, ListMusic, ListEnd, Settings2][i],
-                color = i === page ? c.accent : c.sub;
+            {[4, 0, 1, 5].map((i) => {
+              const label = sections[i],
+                I = [LibraryBig, ListMusic, ListEnd, Settings2, House, Search][
+                  i
+                ],
+                color =
+                  i === page && c.mono ? c.bg : i === page ? c.accent : c.sub;
               return (
                 <Pressable
                   key={label}
@@ -2342,7 +3533,11 @@ export default function Library() {
                       height: 55,
                       borderRadius: 28,
                       backgroundColor:
-                        i === page && c.glass ? c.soft : "transparent",
+                        i === page && c.mono
+                          ? c.fg
+                          : i === page && c.glass
+                            ? c.soft
+                            : "transparent",
                     },
                   ]}
                 >
@@ -2362,54 +3557,31 @@ export default function Library() {
             })}
           </Panel>
         </View>
-        {full && current && player(current)}
-        <Modal
-          visible={!!sheet}
-          transparent
-          animationType="slide"
-          onRequestClose={() => show("")}
-          statusBarTranslucent
-        >
-          <View
-            style={{
-              flex: 1,
-              justifyContent: "flex-end",
-              backgroundColor: "#05031180",
-            }}
+        {useMemo(
+          () => full && current && player(current),
+          [
+            full,
+            current,
+            state,
+            prefs,
+            lyricMode,
+            width,
+            height,
+            artTint,
+            artId,
+          ],
+        )}
+        {!!sheet && (
+          <Popup
+            key={sheet}
+            close={() => show("")}
+            bottom={bottom}
+            height={height}
+            title={sheet}
           >
-            <Pressable
-              accessibilityLabel="Dismiss"
-              style={{ flex: 1 }}
-              onPress={() => show("")}
-            />
-            <Panel
-              song={current}
-              style={{
-                backgroundColor: c.panel,
-                borderBottomLeftRadius: 0,
-                borderBottomRightRadius: 0,
-                padding: 12,
-                paddingBottom: bottom + 14,
-                maxHeight: height * 0.78,
-              }}
-            >
-              <View
-                style={[
-                  row,
-                  { paddingLeft: 14, justifyContent: "space-between" },
-                ]}
-              >
-                <T style={bold} size={21}>
-                  {sheet}
-                </T>
-                <Btn icon={X} label="Close" onPress={() => show("")} />
-              </View>
-              <ScrollView keyboardShouldPersistTaps="handled">
-                {sheetContent()}
-              </ScrollView>
-            </Panel>
-          </View>
-        </Modal>
+            {sheetContent()}
+          </Popup>
+        )}
       </View>
     </Colors.Provider>
   );

@@ -29,6 +29,100 @@ public final class Playback extends Service {
   final Cycle q = new Cycle(new Random());
   final Cycle libraryRound = new Cycle(new Random());
   boolean observing;
+
+  interface Listener {
+    void state();
+
+    void clock(int position);
+  }
+
+  Listener listener;
+  final Runnable changed =
+      () -> {
+        if (listener != null) listener.state();
+      };
+
+  void notifyState() {
+    ui.removeCallbacks(changed);
+    ui.postDelayed(changed, 25);
+  }
+
+  final ExecutorService audioIO = Executors.newSingleThreadExecutor();
+  final ExecutorService writes = Executors.newSingleThreadExecutor();
+  final Map<String, AudioProbe.Levels> levels = new HashMap<>();
+  final Set<String> probing = new HashSet<>();
+  JSONObject lastPlayed = new JSONObject(), monthly = new JSONObject();
+  String month = "";
+  long monthMs, lastClock;
+  boolean normalize, trim, bluetooth, gentle = true;
+  int loopA = -1, loopB = -1;
+  double[] custom = {0, 0, 0, 0, 0};
+  final AudioDeviceCallback devices =
+      new AudioDeviceCallback() {
+        boolean initialized;
+
+        public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
+          if (!initialized) {
+            initialized = true;
+            return;
+          }
+          if (bluetooth && !playing && !id.isEmpty() && !dead)
+            for (AudioDeviceInfo device : added)
+              if (device.isSink()
+                  && (device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                      || device.getType() == 26)) {
+                play();
+                break;
+              }
+        }
+      };
+
+  void sample(String key) {
+    if ((!normalize && !trim)
+        || levels.containsKey(key)
+        || !songs.containsKey(key)
+        || !probing.add(key)) return;
+    int ms = songs.get(key).optInt("duration");
+    audioIO.execute(
+        () -> {
+          try {
+            AudioProbe.Levels l = AudioProbe.inspect(this, Catalog.uri(key), ms);
+            ui.post(
+                () -> {
+                  if (dead) return;
+                  levels.put(key, l);
+                  probing.remove(key);
+                  if (key.equals(id) && ready && !inFade) {
+                    if (trim && l.start > position() + 150 && position() < 1800)
+                      deck.seekTo(l.start, MediaPlayer.SEEK_CLOSEST);
+                    volume(deck, key, 1);
+                  }
+                  if (key.equals(nextId) && followingReady && !inFade && trim && l.start > 0)
+                    following.seekTo(l.start, MediaPlayer.SEEK_CLOSEST);
+                });
+          } catch (Exception ignored) {
+            ui.post(() -> probing.remove(key));
+          }
+        });
+  }
+
+  void volume(MediaPlayer player, String key, float factor) {
+    if (player == null) return;
+    AudioProbe.Levels l = levels.get(key);
+    if (normalize && l != null) factor *= l.gain;
+    if (gentle && deadline > 0)
+      factor *= Math.min(1, Math.max(0, deadline - System.currentTimeMillis()) / 15000f);
+    player.setVolume(factor, factor);
+  }
+
+  void updateMonth() {
+    String m = new java.text.SimpleDateFormat("yyyy-MM", Locale.ROOT).format(new Date());
+    if (!month.equals(m)) {
+      month = m;
+      monthMs = monthly.optLong(month);
+    }
+  }
+
   int catalogVersion;
   // Android may send several events for one album. Scan once when writes settle.
   final Runnable refresh =
@@ -44,6 +138,7 @@ public final class Playback extends Service {
                         songs = updated;
                         syncLibrary();
                         catalogVersion++;
+                        notifyState();
                       }
                     });
               } catch (Exception ignored) {
@@ -101,6 +196,14 @@ public final class Playback extends Service {
     prefs = getSharedPreferences("player", 0);
     try {
       JSONObject s = new JSONObject(prefs.getString("snapshot", "{}"));
+      normalize = s.optBoolean("normalize");
+      trim = s.optBoolean("trim");
+      bluetooth = s.optBoolean("bluetooth");
+      gentle = s.optBoolean("gentle", true);
+      if (s.optJSONObject("lastPlayed") != null) lastPlayed = s.optJSONObject("lastPlayed");
+      if (s.optJSONObject("monthly") != null) monthly = s.optJSONObject("monthly");
+      JSONArray eqData = s.optJSONArray("custom");
+      if (eqData != null) for (int i = 0; i < 5; i++) custom[i] = eqData.optDouble(i, 0);
       q.played.addAll(Catalog.list(s.optJSONArray("played")));
       q.left.addAll(Catalog.list(s.optJSONArray("left")));
       libraryRound.left.addAll(Catalog.list(s.optJSONArray("mainLeft")));
@@ -123,7 +226,10 @@ public final class Playback extends Service {
       resumeAt = prefs.getInt("position", 0);
     } catch (Exception ignored) {
     }
+    updateMonth();
+    monthMs = Math.max(monthMs, prefs.getLong("ms-" + month, 0));
     audio = getSystemService(AudioManager.class);
+    audio.registerAudioDeviceCallback(devices, ui);
     focus =
         new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(attrs)
@@ -304,11 +410,24 @@ public final class Playback extends Service {
   }
 
   void checkpoint() {
-    prefs.edit().putInt("position", position()).putLong("listen", listenMs).apply();
+    prefs
+        .edit()
+        .putLong("ms-" + month, monthMs)
+        .putInt("position", position())
+        .putLong("listen", listenMs)
+        .apply();
   }
 
   JSONObject snapshot() throws JSONException {
+    monthly.put(month, monthMs);
     return new JSONObject()
+        .put("normalize", normalize)
+        .put("trim", trim)
+        .put("bluetooth", bluetooth)
+        .put("gentle", gentle)
+        .put("lastPlayed", copy(lastPlayed))
+        .put("monthly", copy(monthly))
+        .put("custom", new JSONArray(custom))
         .put("played", new JSONArray(q.played))
         .put("left", new JSONArray(q.left))
         .put("shuffle", q.shuffled)
@@ -323,16 +442,26 @@ public final class Playback extends Service {
         .put("all", all)
         .put("source", source)
         .put("id", id)
-        .put("counts", counts)
+        .put("counts", copy(counts))
         .put("fade", fadeSeconds)
         .put("preset", preset);
+  }
+
+  static JSONObject copy(JSONObject source) throws JSONException {
+    JSONObject out = new JSONObject();
+    for (Iterator<String> it = source.keys(); it.hasNext(); ) {
+      String k = it.next();
+      out.put(k, source.get(k));
+    }
+    return out;
   }
 
   void save() {
     rev++;
     checkpoint();
     try {
-      prefs.edit().putString("snapshot", snapshot().toString()).apply();
+      JSONObject data = snapshot();
+      writes.execute(() -> prefs.edit().putString("snapshot", data.toString()).apply());
     } catch (Exception ignored) {
     }
   }
@@ -428,7 +557,37 @@ public final class Playback extends Service {
         if (q.left.isEmpty()) plan();
         save();
         break;
+      case "options":
+        normalize = a.optBoolean("normalize", normalize);
+        trim = a.optBoolean("trim", trim);
+        bluetooth = a.optBoolean("bluetooth", bluetooth);
+        gentle = a.optBoolean("gentle", gentle);
+        sample(id);
+        plan();
+        save();
+        break;
+      case "loop":
+        loopA = a.optInt("start", -1);
+        loopB = a.optInt("end", -1);
+        if (loopB >= 0 && loopB <= loopA + 300) loopB = -1;
+        if (loopA >= 0 && loopB > loopA) seek(loopA);
+        plan();
+        break;
+      case "reorder":
+        ArrayList<String> ordered = Catalog.list(a.optJSONArray("ids"));
+        if (ordered.size() == q.left.size()
+            && new HashSet<>(ordered).equals(new HashSet<>(q.left))) {
+          q.left.clear();
+          q.left.addAll(ordered);
+          plan();
+          save();
+        }
+        break;
       case "timer":
+        if (ready && !inFade && a.optInt("value") == 0) {
+          deadline = 0;
+          volume(deck, id, 1);
+        }
         deadline =
             a.optInt("value") > 0 ? System.currentTimeMillis() + 60000L * a.optInt("value") : 0;
         break;
@@ -438,6 +597,9 @@ public final class Playback extends Service {
         save();
         break;
       case "eq":
+        JSONArray bands = a.optJSONArray("bands");
+        if (bands != null)
+          for (int i = 0; i < 5; i++) custom[i] = Math.max(-12, Math.min(12, bands.optDouble(i)));
         preset = a.optString("value");
         equalize();
         save();
@@ -458,6 +620,10 @@ public final class Playback extends Service {
             .put("playing", playing)
             .put("repeat", repeatOne)
             .put("timer", deadline)
+            .put("loopA", loopA)
+            .put("loopB", loopB)
+            .put("month", month)
+            .put("monthMs", monthMs)
             .put("listen", listenMs)
             .put("error", error);
     error = "";
@@ -546,6 +712,7 @@ public final class Playback extends Service {
     recent.add(0, id);
     if (recent.size() > 200) recent.remove(200);
     try {
+      lastPlayed.put(id, System.currentTimeMillis());
       counts.put(id, counts.optInt(id) + 1);
     } catch (Exception ignored) {
     }
@@ -582,6 +749,8 @@ public final class Playback extends Service {
     if (!songs.containsKey(song)) return;
     release();
     id = song;
+    loopA = loopB = -1;
+    sample(id);
     resumeAt = at;
     if (count) remember();
     else readArt();
@@ -593,7 +762,9 @@ public final class Playback extends Service {
             if (p != deck) return;
             ready = true;
             failures = 0;
+            if (resumeAt == 0 && trim && levels.containsKey(id)) resumeAt = levels.get(id).start;
             if (resumeAt > 0) p.seekTo(resumeAt, MediaPlayer.SEEK_CLOSEST);
+            volume(p, id, 1);
             equalize();
             if (playing) p.start();
             plan();
@@ -638,6 +809,7 @@ public final class Playback extends Service {
       return;
     }
     if (begin() && ready) {
+      if (!inFade) volume(deck, id, 1);
       deck.start();
       if (inFade && followingReady) following.start();
     }
@@ -667,7 +839,7 @@ public final class Playback extends Service {
     if (ready)
       try {
         deck.setNextMediaPlayer(null);
-        deck.setVolume(1, 1);
+        volume(deck, id, 1);
       } catch (Exception ignored) {
       }
     if (following != null) {
@@ -690,14 +862,18 @@ public final class Playback extends Service {
 
   void plan() {
     clearNext();
-    if (!ready || repeatOne || q.peek() == null) return;
+    if (!ready || repeatOne || loopB > 0 || q.peek() == null) return;
     try {
       nextId = q.peek();
+      sample(nextId);
       following = create(nextId);
       following.setOnPreparedListener(
           p -> {
             if (p != following || !ready) return;
             followingReady = true;
+            if (trim && levels.containsKey(nextId) && levels.get(nextId).start > 0)
+              p.seekTo(levels.get(nextId).start, MediaPlayer.SEEK_CLOSEST);
+            volume(p, nextId, 1);
             if (fadeSeconds == 0)
               try {
                 deck.setNextMediaPlayer(p);
@@ -731,9 +907,10 @@ public final class Playback extends Service {
       eq = null;
     }
     prior.release();
+    loopA = loopB = -1;
     id = q.take();
     resumeAt = 0;
-    deck.setVolume(1, 1);
+    volume(deck, id, 1);
     if (!deck.isPlaying()) deck.start();
     remember();
     equalize();
@@ -753,10 +930,15 @@ public final class Playback extends Service {
       for (short i = 0; i < n; i++) {
         float x = i / (float) Math.max(1, n - 1);
         double level =
-            preset.equals("Bass")
-                ? 600 * (1 - x) * (1 - x)
-                : preset.equals("Vocals") ? 450 * Math.sin(Math.PI * x) : 500 * x;
-        eq.setBandLevel(i, (short) Math.min(eq.getBandLevelRange()[1], level));
+            preset.equals("Custom")
+                ? 100 * custom[Math.round(x * 4)]
+                : preset.equals("Bass")
+                    ? 600 * (1 - x) * (1 - x)
+                    : preset.equals("Vocals") ? 450 * Math.sin(Math.PI * x) : 500 * x;
+        eq.setBandLevel(
+            i,
+            (short)
+                Math.max(eq.getBandLevelRange()[0], Math.min(eq.getBandLevelRange()[1], level)));
       }
       eq.setEnabled(true);
     } catch (Exception e) {
@@ -777,24 +959,39 @@ public final class Playback extends Service {
             pause();
           }
           if (playing && ready) {
-            listenMs += Math.max(0, now - lastTick);
+            long elapsed = Math.max(0, now - lastTick);
+            listenMs += elapsed;
+            monthMs += elapsed;
+            if (now - lastClock > 190) {
+              lastClock = now;
+              if (listener != null) listener.clock(position());
+              if (!inFade && (deadline > 0 || normalize)) volume(deck, id, 1);
+            }
+            if (loopA >= 0 && loopB > loopA && position() >= loopB)
+              deck.seekTo(loopA, MediaPlayer.SEEK_CLOSEST);
             if (now - lastSave > 3000) {
+              updateMonth();
               checkpoint();
               lastSave = now;
             }
-            if (fadeSeconds > 0 && followingReady) {
+            int end = duration();
+            AudioProbe.Levels l = levels.get(id);
+            if (trim && l != null && l.end > 0 && loopB < 0) end = l.end;
+            if (end > 0 && end < duration() && position() >= end) {
+              finishTrack();
+            } else if (fadeSeconds > 0 && followingReady) {
               int length =
                   Math.min(
                       fadeSeconds * 1000, Math.min(duration() / 3, following.getDuration() / 3));
-              int remaining = duration() - position();
+              int remaining = end - position();
               nearFade = length > 0 && remaining < length + 350;
               if (length > 0 && remaining <= length) {
                 float v = Math.min(1, Math.max(0, 1 - remaining / (float) length));
                 // Equal power keeps the midpoint from dipping on unrelated tracks.
                 float incoming = (float) Math.sin(v * Math.PI * 0.5);
                 float outgoing = (float) Math.cos(v * Math.PI * 0.5);
-                following.setVolume(incoming, incoming);
-                deck.setVolume(outgoing, outgoing);
+                volume(following, nextId, incoming);
+                volume(deck, id, outgoing);
                 if (!inFade) {
                   following.start();
                   inFade = true;
@@ -808,6 +1005,7 @@ public final class Playback extends Service {
       };
 
   void publish() {
+    notifyState();
     JSONObject track = songs.get(id);
     if (track == null) return;
     String title = track.optString("title"), artist = track.optString("artist");
@@ -877,7 +1075,11 @@ public final class Playback extends Service {
     audio.abandonAudioFocusRequest(focus);
     session.release();
     unregisterReceiver(noisy);
+    audio.unregisterAudioDeviceCallback(devices);
+    listener = null;
     io.shutdownNow();
+    audioIO.shutdownNow();
+    writes.shutdown();
     Widget.render(this, prefs.getString("label", "MyMusic"), false);
     super.onDestroy();
   }

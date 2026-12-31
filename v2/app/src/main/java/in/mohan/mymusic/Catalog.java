@@ -26,7 +26,9 @@ final class Catalog {
       "duration",
       "date_added",
       "_data",
-      "_display_name"
+      "_display_name",
+      "_size",
+      "mime_type"
     };
     try (Cursor c =
         context
@@ -50,6 +52,9 @@ final class Catalog {
                 .put("art", "content://media/external/audio/albumart/" + c.getLong(4))
                 .put("duration", c.getLong(5))
                 .put("added", c.getLong(6))
+                .put("file", c.getString(8))
+                .put("bytes", c.getLong(9))
+                .put("format", c.getString(10))
                 .put("folder", folder));
       }
     }
