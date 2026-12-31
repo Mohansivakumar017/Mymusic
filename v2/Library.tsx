@@ -217,6 +217,9 @@ function Btn({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      testID={
+        label === "Pause" || label === "Play" ? "transportToggle" : undefined
+      }
       hitSlop={3}
       onPress={onPress}
       style={({ pressed }) => [
@@ -1922,25 +1925,28 @@ export default function Library() {
           )}
         </View>
         {current && !noAccess && (
-          <Pressable
-            onPress={() => {
-              lyrics(false);
-              slide.setValue(height * 0.74);
-              expand(true);
-              Animated.spring(slide, {
-                toValue: 0,
-                useNativeDriver: true,
-                stiffness: 225,
-                damping: 29,
-                mass: 1,
-              }).start();
-            }}
+          <Panel
+            song={current}
+            style={{ marginHorizontal: 12, borderRadius: 22 }}
           >
-            <Panel
-              song={current}
-              style={{ marginHorizontal: 12, borderRadius: 22 }}
-            >
-              <View style={[row, { padding: 9, gap: 10 }]}>
+            <View style={[row, { padding: 9, gap: 10 }]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={"Now playing " + current.title}
+                style={[row, { flex: 1, gap: 10 }]}
+                onPress={() => {
+                  lyrics(false);
+                  slide.setValue(height * 0.74);
+                  expand(true);
+                  Animated.spring(slide, {
+                    toValue: 0,
+                    useNativeDriver: true,
+                    stiffness: 225,
+                    damping: 29,
+                    mass: 1,
+                  }).start();
+                }}
+              >
                 <Cover song={current} size={46} radius={13} />
                 <View style={{ flex: 1, gap: 4 }}>
                   <T style={{ fontWeight: "700" }}>{current.title}</T>
@@ -1948,28 +1954,28 @@ export default function Library() {
                     {current.artist}
                   </T>
                 </View>
-                {playButton(40)}
-                <Btn
-                  icon={SkipForward}
-                  solid
-                  label="Next song"
-                  dim={37}
-                  size={21}
-                  onPress={() => send("next")}
-                />
-              </View>
-              <View
-                style={{
-                  backgroundColor: c.accent,
-                  height: 3,
-                  width: (Math.min(
-                    100,
-                    (state.position * 100) / Math.max(1, state.duration),
-                  ) + "%") as any,
-                }}
+              </Pressable>
+              {playButton(40)}
+              <Btn
+                icon={SkipForward}
+                solid
+                label="Next song"
+                dim={37}
+                size={21}
+                onPress={() => send("next")}
               />
-            </Panel>
-          </Pressable>
+            </View>
+            <View
+              style={{
+                backgroundColor: c.accent,
+                height: 3,
+                width: (Math.min(
+                  100,
+                  (state.position * 100) / Math.max(1, state.duration),
+                ) + "%") as any,
+              }}
+            />
+          </Panel>
         )}
         <View style={[row, { paddingBottom: bottom, paddingTop: 5 }]}>
           {sections.map((label, i) => {

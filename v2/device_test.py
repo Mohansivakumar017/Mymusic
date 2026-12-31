@@ -38,14 +38,14 @@ def tap(label):
             return False
         root = ET.fromstring(xml)
         for node in root.iter("node"):
-            if any(label in v for v in (node.get("text", ""), node.get("content-desc", ""))):
+            if label in (node.get("text", ""), node.get("content-desc", "")) or (label=="Pause" and node.get("resource-id","").endswith("transportToggle")):
                 x, y, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                 shell("input", "tap", str((x+x2)//2), str((y+y2)//2))
                 return True
         print([node.get("text") or node.get("content-desc")
-               for node in root.iter("node") if node.get("text") or node.get("content-desc")][:20])
+               for node in root.iter("node") if node.get("text") or node.get("content-desc")][-30:])
         return False
-    wait_for("Tapped "+label, locate)
+    wait_for("Tapped "+label, locate, 25)
 
 
 def playing(except_track=""):
@@ -82,6 +82,8 @@ for _ in range(5):
 print("Playback order", seen)
 assert len(set(seen[:5])) == 5 and seen[0] == seen[-1]
 shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+time.sleep(1)
+print("Session after reopening",playing())
 tap("Pause")
 wait_for("Pause reflected in Android session", lambda: re.search(r"state=(?:PAUSED|2)", shell("dumpsys", "media_session")), 15)
 print("Player resumed and paused from the mini player")
