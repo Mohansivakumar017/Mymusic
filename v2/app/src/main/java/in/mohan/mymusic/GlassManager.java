@@ -58,6 +58,8 @@ public final class GlassManager extends SimpleViewManager<GlassManager.Glass> {
 
     Glass(ThemedReactContext ctx) {
       super(ctx);
+      // Rasterize complex gradients once per appearance or size change. Compositing stays hardware accelerated.
+      setLayerType(View.LAYER_TYPE_SOFTWARE, null);
       d = getResources().getDisplayMetrics().density;
     }
 

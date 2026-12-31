@@ -55,7 +55,7 @@ jobs:
           emulator -list-avds
           emulator -accel-check
           adb start-server
-          emulator -avd music -memory 2048 -cores 2 -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -feature -Vulkan -camera-back none -camera-front none -partition-size 2048 > /tmp/avd.log 2>&1 &
+          emulator -avd music -memory 2048 -cores 2 -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader -camera-back none -camera-front none -partition-size 2048 > /tmp/avd.log 2>&1 &
           pid=$!
           trap 'tail -60 /tmp/avd.log; timeout 8 adb logcat -d -s AndroidRuntime:E ReactNativeJS:V | tail -100 || true; kill "$pid" || true' EXIT
           for i in {1..75}; do
@@ -75,6 +75,7 @@ jobs:
           adb shell test -d /sdcard/Music
           adb install -g v2/app/build/outputs/apk/release/app-release.apk
           python3 -c 'import PIL' || python3 -m pip install pillow
+          adb logcat -s AndroidRuntime:E ReactNativeJS:V ActivityTaskManager:I &
           python3 v2/device_test.py
       - uses: actions/upload-artifact@v4
         if: always()

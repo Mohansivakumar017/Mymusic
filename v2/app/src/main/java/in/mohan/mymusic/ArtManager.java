@@ -28,6 +28,8 @@ public final class ArtManager extends SimpleViewManager<ArtManager.Art> {
 
     Art(ThemedReactContext ctx) {
       super(ctx);
+      // Rasterize complex gradients once per appearance or size change. Compositing stays hardware accelerated.
+      setLayerType(View.LAYER_TYPE_SOFTWARE, null);
     }
 
     void color(int x) {
